@@ -567,8 +567,25 @@ function renderBuyGrid(force) {
   const cid = $("b_company").value;
   if (!force && cid === gridCo && S.items.length === gridCount) return;
   gridCo = cid; gridCount = S.items.length;
-  $("b_grid").innerHTML = buyItemsOf(cid).map(i => `<tr data-id="${i.id}"><td>${esc(i.name)}<div class="muted">${esc(i.form)} | جمهور ${Number(i.price || 0).toFixed(2)} | خصم ${discOf(i)}%</div></td><td>${boxesOf(i)}</td><td><input type="number" min="0" class="b_gq" style="width:90px"></td><td><input type="number" min="0" class="b_gb" style="width:90px"></td><td><input type="number" step="0.01" class="b_gc" value="${costOf(i).toFixed(2)}" style="width:110px"></td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش أصناف للشركة دي. ضيف صنف جديد من تحت</td></tr>`;
+  $("b_grid").innerHTML = buyItemsOf(cid).map(i => `<tr data-id="${i.id}"><td>${esc(i.name)}<div class="muted">${esc(i.form)} | جمهور ${Number(i.price || 0).toFixed(2)} | خصم ${discOf(i)}%</div></td><td>${boxesOf(i)}</td><td><input type="number" min="0" class="b_gq" style="width:90px"></td><td><input type="number" min="0" class="b_gb" style="width:90px"></td><td><input type="number" step="0.01" class="b_gc" value="${costOf(i).toFixed(2)}" style="width:110px"></td><td><input type="number" min="0" max="100" step="0.01" class="b_gd" value="${discOf(i)}" style="width:80px"></td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش أصناف للشركة دي. ضيف صنف جديد من تحت</td></tr>`;
 }
+// تغيير الخصم في السطر بيحسب سعر الشراء تلقائي من سعر الجمهور
+$("b_grid").addEventListener("input", e => {
+  if (!e.target.classList.contains("b_gd")) return;
+  const tr = e.target.closest("tr[data-id]");
+  const it = S?.items.find(x => x.id === tr.dataset.id);
+  if (!it) return;
+  const d = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+  tr.querySelector(".b_gc").value = ((Number(it.price) || 0) * (1 - d / 100)).toFixed(2);
+});
+$("b_grid_add").onclick = () => {
+  const rows = readBuyGrid();
+  if (!rows.length) { $("b_grid_msg").textContent = "اكتب كمية لصنف واحد على الأقل"; return; }
+  buyCart.push(...rows);
+  renderBuyGrid(true);
+  $("b_grid_msg").textContent = `اتضاف ${rows.length} صنف للفاتورة`;
+  renderBuy();
+};
 function readBuyGrid() {
   const out = [];
   document.querySelectorAll("#b_grid tr[data-id]").forEach(tr => {
@@ -579,7 +596,7 @@ function readBuyGrid() {
     if (!it) return;
     const cost = Number(tr.querySelector(".b_gc").value);
     const c = Number.isFinite(cost) && tr.querySelector(".b_gc").value !== "" ? cost : costOf(it);
-    out.push({ itemId: it.id, name: it.name, qty, bonus, cost: c, total: qty * c, isNew: false });
+    out.push({ itemId: it.id, name: it.name, qty, bonus, cost: c, total: qty * c, isNew: false, disc: Number(tr.querySelector(".b_gd").value) || 0 });
   });
   return out;
 }
