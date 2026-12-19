@@ -584,6 +584,7 @@ $("b_grid_add").onclick = () => {
   renderBuyGrid(true);
   $("b_grid_msg").textContent = `اتضاف ${rows.length} صنف للفاتورة`;
   renderBuy();
+  $("b_cart").closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });
 };
 function readBuyGrid() {
   const out = [];
