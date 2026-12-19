@@ -221,6 +221,8 @@
       <div class="card wrap">
         <table><thead><tr><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th></th></tr></thead><tbody id="v_lines"></tbody></table>
         <div class="row" style="justify-content:space-between;margin-top:10px">
+          <label style="min-width:150px">خصم الفاتورة %<input id="v_disc" type="number" min="0" max="100" step="0.01" value=""></label>
+          <span class="muted">قبل الخصم: <span id="v_sub">0.00</span> | الخصم: <span id="v_damt">0.00</span></span>
           <strong>الإجمالي: <span id="v_total">0.00</span></strong>
           <label style="min-width:170px">المدفوع (فاضي = الكل)<input id="v_paid" type="number" min="0" step="0.01"></label>
         </div>

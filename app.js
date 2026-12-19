@@ -368,9 +368,19 @@ function renderInvSel() {
   $("v_item").innerHTML = av.map(i => `<option value="${i.id}">${esc(i.name)} - ${esc(coName(i.companyId))} (متاح ${boxesOf(i)} علبة)</option>`).join("") || `<option value="">مفيش أصناف متاحة</option>`;
   if (cur && av.some(i => i.id === cur)) $("v_item").value = cur;
 }
+function invTotals() {
+  const sub = cart.reduce((s, l) => s + l.total, 0);
+  const pct = Math.min(100, Math.max(0, Number($("v_disc").value) || 0));
+  const discount = Math.round(sub * pct) / 100;
+  return { sub, pct, discount, total: sub - discount };
+}
+$("v_disc").addEventListener("input", () => renderCart());
 function renderCart() {
   $("v_lines").innerHTML = cart.map((l, i) => `<tr><td>${esc(l.name)}</td><td>${l.unit}</td><td>${l.qty}</td><td>${l.unitPrice.toFixed(2)}</td><td>${l.total.toFixed(2)}</td><td><button class="sec del" onclick="window.__rm(${i})">حذف</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">الفاتورة فاضية</td></tr>`;
-  $("v_total").textContent = cart.reduce((s, l) => s + l.total, 0).toFixed(2);
+  const t = invTotals();
+  $("v_sub").textContent = t.sub.toFixed(2);
+  $("v_damt").textContent = t.discount.toFixed(2);
+  $("v_total").textContent = t.total.toFixed(2);
 }
 window.__rm = i => { cart.splice(i, 1); renderCart(); };
 $("v_add").onclick = () => {
@@ -383,11 +393,11 @@ $("v_add").onclick = () => {
   cart.push({ itemId: it.id, name: it.name, unit: u, qty: q, unitPrice: up, total: up * q });
   renderCart();
 };
-$("v_clear").onclick = () => { cart = []; $("v_cust").value = ""; $("v_paid").value = ""; $("v_msg").textContent = ""; renderCart(); };
+$("v_clear").onclick = () => { cart = []; $("v_cust").value = ""; $("v_paid").value = ""; $("v_disc").value = ""; $("v_msg").textContent = ""; renderCart(); };
 $("v_save").onclick = async () => {
   if (!S) return;
   if (!cart.length) { $("v_msg").textContent = "ضيف أصناف الأول"; return; }
-  const total = cart.reduce((s, l) => s + l.total, 0);
+  const { sub, pct, discount, total } = invTotals();
   const pv = $("v_paid").value;
   const paid = pv === "" ? total : Math.min(Math.max(0, Number(pv) || 0), total);
   const no = S.invoices.reduce((m, i) => Math.max(m, i.no || 0), 0) + 1;
@@ -398,10 +408,10 @@ $("v_save").onclick = async () => {
   Object.entries(newBoxes).forEach(([id, v]) => batch.update(doc(db, "pharmacies", S.pid, "items", id), { boxes: Math.max(0, v) }));
   batch.set(doc(collection(db, "pharmacies", S.pid, "invoices")), {
     no, ts: Date.now(), date: new Date().toLocaleString("ar-EG"), customer: $("v_cust").value.trim(),
-    lines: cart, total, paid, remaining: total - paid
+    lines: cart, subtotal: sub, discountPct: pct, discount, total, paid, remaining: total - paid
   });
   batch.commit().catch(console.error);
-  cart = []; $("v_cust").value = ""; $("v_paid").value = ""; $("v_msg").textContent = "تم حفظ الفاتورة رقم " + no;
+  cart = []; $("v_cust").value = ""; $("v_paid").value = ""; $("v_disc").value = ""; $("v_msg").textContent = "تم حفظ الفاتورة رقم " + no;
   renderCart(); showInv(no, "inv_view");
 };
 
@@ -412,7 +422,7 @@ function showInv(no, target) {
   $(target).innerHTML = `<div style="text-align:center"><strong>${esc(p.name || "اسم الصيدلية")}</strong><div class="muted">${esc(p.addr)} - ${esc(p.phone)}</div></div>
   <div class="row" style="justify-content:space-between;margin:10px 0"><span>فاتورة رقم <strong>${inv.no}</strong></span><span>${esc(inv.date)}</span><span>العميل: ${esc(inv.customer || "-")}</span></div>
   <table><thead><tr><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${inv.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${l.unit}</td><td>${l.qty}</td><td>${l.unitPrice.toFixed(2)}</td><td>${l.total.toFixed(2)}</td></tr>`).join("")}</tbody></table>
-  <div style="margin-top:10px"><strong>الإجمالي: ${inv.total.toFixed(2)}</strong> | المدفوع: ${inv.paid.toFixed(2)} | المتبقي: ${inv.remaining.toFixed(2)}</div>`;
+  <div style="margin-top:10px">${inv.discount ? `<div>قبل الخصم: ${(inv.subtotal ?? inv.total).toFixed(2)} | الخصم (${inv.discountPct || 0}%): ${inv.discount.toFixed(2)}</div>` : ""}<strong>الإجمالي: ${inv.total.toFixed(2)}</strong> | المدفوع: ${inv.paid.toFixed(2)} | المتبقي: ${inv.remaining.toFixed(2)}</div>`;
 }
 function renderHist() {
   if (!S) return;
