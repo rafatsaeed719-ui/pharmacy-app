@@ -321,6 +321,15 @@ $("i_save").onclick = () => {
   clearIt();
 };
 $("i_clear").onclick = clearIt;
+// معاينة فورية: التكلفة عليك بعد الخصم والكسب
+function previewIt() {
+  const price = Number($("i_price").value) || 0;
+  const d = $("i_disc").value === "" ? (S?.companies.find(c => c.id === $("i_company").value)?.disc || 0) : (Number($("i_disc").value) || 0);
+  const cost = price * (1 - d / 100);
+  $("i_calc").textContent = price ? `الخصم ${d}% - التكلفة عليك للعلبة: ${cost.toFixed(2)} - الكسب للعلبة: ${(price - cost).toFixed(2)}` : "";
+}
+["i_price", "i_disc", "i_company"].forEach(id => $(id).addEventListener("input", previewIt));
+$("i_company").addEventListener("change", previewIt);
 $("i_search").oninput = renderIt; $("i_filter").onchange = renderIt;
 
 function expTag(it) {
