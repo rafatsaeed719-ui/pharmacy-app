@@ -158,6 +158,10 @@
       <div class="card wrap">
         <table><thead><tr><th>الصنف</th><th>العلب</th><th>سعر الشراء</th><th>الإجمالي</th><th></th></tr></thead><tbody id="b_cart"></tbody></table>
         <div style="margin-top:10px"><strong>إجمالي الفاتورة: <span id="b_total">0</span></strong></div>
+        <div class="grid" style="margin-top:10px">
+          <label>خصم الفاتورة من الشركة %<input id="b_inv_disc" type="number" min="0" max="100" step="0.01"></label>
+        </div>
+        <p class="muted">قبل الخصم: <span id="b_sub">0.00</span> | خصم الفاتورة: <span id="b_damt">0.00</span> | الإجمالي بعد الخصم: <strong id="b_net">0.00</strong></p>
         <div class="row" style="margin-top:10px"><button class="act" id="b_save">حفظ فاتورة الشراء</button><span class="muted" id="b_msg"></span></div>
       </div>
       <div class="card wrap">

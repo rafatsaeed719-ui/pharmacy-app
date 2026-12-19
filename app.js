@@ -561,6 +561,13 @@ function renderAll() {
 
 // ---------- فاتورة الشراء من الشركة ----------
 let buyCart = [];
+function buyTotals() {
+  const sub = buyCart.reduce((s, l) => s + l.total, 0);
+  const pct = Math.min(100, Math.max(0, Number($("b_inv_disc").value) || 0));
+  const discount = Math.round(sub * pct) / 100;
+  return { sub, pct, discount, total: sub - discount };
+}
+$("b_inv_disc").addEventListener("input", () => renderBuy());
 const buyItemsOf = cid => S.items.filter(i => i.companyId === cid);
 function renderBuyItems() {
   if (!S) return;
@@ -577,7 +584,11 @@ function renderBuy() {
   const newItem = $("b_item").value === "";
   $("b_newbox").hidden = !newItem;
   $("b_cart").innerHTML = buyCart.map((l, i) => `<tr><td>${esc(l.name)}${l.isNew ? ' <span class="tag near">جديد</span>' : ""}</td><td>${l.qty}</td><td>${l.cost.toFixed(2)}</td><td>${l.total.toFixed(2)}</td><td><button class="sec del" onclick="window.__buyRm(${i})">حذف</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">الفاتورة فاضية</td></tr>`;
-  $("b_total").textContent = buyCart.reduce((s, l) => s + l.total, 0).toFixed(2);
+  const bt = buyTotals();
+  $("b_total").textContent = bt.sub.toFixed(2);
+  $("b_sub").textContent = bt.sub.toFixed(2);
+  $("b_damt").textContent = bt.discount.toFixed(2);
+  $("b_net").textContent = bt.total.toFixed(2);
   $("b_hist").innerHTML = S.purchases.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).map(p => `<tr><td>${esc(p.supplierNo)}</td><td>${esc(p.date)}</td><td>${esc(coName(p.companyId))}</td><td>${p.lines.length}</td><td>${p.total.toFixed(2)}</td><td>${(p.paid ?? p.total).toFixed(2)}</td><td>${(p.remaining || 0).toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش فواتير شراء لسه</td></tr>`;
 }
 $("b_company").onchange = () => { renderBuy(); };
@@ -640,14 +651,16 @@ $("b_save").onclick = async () => {
       }
       lines.push({ itemId, name: l.name, qty: l.qty, cost: l.cost, total: l.total });
     });
-    const total = lines.reduce((s, l) => s + l.total, 0);
+    const bt = buyTotals();
+    const total = bt.total;
     const paid = Math.min(total, Math.max(0, Number($("b_paid").value) || 0));
     batch.set(doc(collection(db, "pharmacies", S.pid, "purchases")), {
-      supplierNo: no, companyId: cid, date: $("b_date").value || todayStr(), ts: Date.now(), lines, total, paid, remaining: total - paid
+      supplierNo: no, companyId: cid, date: $("b_date").value || todayStr(), ts: Date.now(), lines,
+      subtotal: bt.sub, discountPct: bt.pct, discount: bt.discount, total, paid, remaining: total - paid
     });
     await batch.commit();
     buyCart = [];
-    ["b_no", "b_qty", "b_cost", "b_paid"].forEach(i => $(i).value = "");
+    ["b_no", "b_qty", "b_cost", "b_paid", "b_inv_disc"].forEach(i => $(i).value = "");
     msg("تم حفظ فاتورة الشراء وزادت الكميات في المخزن");
     renderBuy();
   } catch (e) { console.error(e); msg("الفاتورة ما اتحفظتش: " + (e.code || e.message)); }
