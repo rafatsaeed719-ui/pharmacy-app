@@ -242,6 +242,13 @@ function renderCo() {
 }
 window.__prof = id => { openCoId = id; renderProfile(); $("co_prof").scrollIntoView({ behavior: "smooth" }); };
 $("co_prof_close").onclick = () => { openCoId = null; renderProfile(); };
+$("co_prof_debt").onclick = () => {
+  if (!openCoId) return;
+  showTab("t-buy");
+  $("b_company").value = openCoId;
+  renderBuy();
+  $("b_no").focus();
+};
 function renderProfile() {
   const card = $("co_prof");
   const c = openCoId && S?.companies.find(x => x.id === openCoId);
@@ -256,7 +263,10 @@ function renderProfile() {
   S.invoices.slice().sort((a, b) => b.no - a.no).forEach(inv => inv.lines.forEach(l => {
     if (ids.has(l.itemId)) { sold += l.total; lines.push({ inv, l }); }
   }));
+  const buys = S.purchases.filter(p => p.companyId === c.id).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  const owed = buys.reduce((s, p) => s + (p.remaining || 0), 0);
   $("co_prof_title").textContent = `${c.name} (${c.code})`;
+  $("co_prof_buy").innerHTML = buys.map(p => `<tr><td>${esc(p.supplierNo)}</td><td>${esc(p.date)}</td><td>${p.total.toFixed(2)}</td><td>${(p.paid ?? p.total).toFixed(2)}</td><td>${(p.remaining || 0).toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش فواتير شراء من الشركة دي</td></tr>`;
   $("co_prof_info").innerHTML = `
     <div class="grid">
       <div><span class="muted">المندوب:</span> ${esc(c.rep) || "-"}</div>
@@ -267,6 +277,7 @@ function renderProfile() {
       <div><span class="muted">المخزن (علب):</span> ${boxes}</div>
       <div><span class="muted">قيمة المخزن:</span> ${stockVal.toFixed(2)}</div>
       <div><span class="muted">إجمالي المبيعات من أصنافها:</span> ${sold.toFixed(2)}</div>
+      <div><strong>مديونية عليا للشركة:</strong> ${owed.toFixed(2)}</div>
     </div>`;
   $("co_prof_items").innerHTML = its.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.form)}</td><td>${esc(i.group)}${i.doctor ? " - " + esc(i.doctor) : ""}</td><td>${esc(i.barcode)}</td><td>${Number(i.price || 0).toFixed(2)}</td><td>${boxesOf(i)}</td><td>${esc(i.expiry) || "-"}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">مفيش أصناف للشركة دي لسه</td></tr>`;
   $("co_prof_inv").innerHTML = lines.map(({ inv, l }) => `<tr><td>${inv.no}</td><td>${esc(inv.date)}</td><td>${esc(inv.customer || "-")}</td><td>${esc(l.name)}</td><td>${l.qty} ${l.unit}</td><td>${l.total.toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">مفيش فواتير على أصناف الشركة دي</td></tr>`;
@@ -532,7 +543,7 @@ function renderBuy() {
   $("b_newbox").hidden = !newItem;
   $("b_cart").innerHTML = buyCart.map((l, i) => `<tr><td>${esc(l.name)}${l.isNew ? ' <span class="tag near">جديد</span>' : ""}</td><td>${l.qty}</td><td>${l.cost.toFixed(2)}</td><td>${l.total.toFixed(2)}</td><td><button class="sec del" onclick="window.__buyRm(${i})">حذف</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">الفاتورة فاضية</td></tr>`;
   $("b_total").textContent = buyCart.reduce((s, l) => s + l.total, 0).toFixed(2);
-  $("b_hist").innerHTML = S.purchases.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).map(p => `<tr><td>${esc(p.supplierNo)}</td><td>${esc(p.date)}</td><td>${esc(coName(p.companyId))}</td><td>${p.lines.length}</td><td>${p.total.toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش فواتير شراء لسه</td></tr>`;
+  $("b_hist").innerHTML = S.purchases.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).map(p => `<tr><td>${esc(p.supplierNo)}</td><td>${esc(p.date)}</td><td>${esc(coName(p.companyId))}</td><td>${p.lines.length}</td><td>${p.total.toFixed(2)}</td><td>${(p.paid ?? p.total).toFixed(2)}</td><td>${(p.remaining || 0).toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش فواتير شراء لسه</td></tr>`;
 }
 $("b_company").onchange = () => { renderBuy(); };
 $("b_item").onchange = () => renderBuy();
@@ -589,12 +600,13 @@ $("b_save").onclick = async () => {
       lines.push({ itemId, name: l.name, qty: l.qty, cost: l.cost, total: l.total });
     });
     const total = lines.reduce((s, l) => s + l.total, 0);
+    const paid = Math.min(total, Math.max(0, Number($("b_paid").value) || 0));
     batch.set(doc(collection(db, "pharmacies", S.pid, "purchases")), {
-      supplierNo: no, companyId: cid, date: $("b_date").value || todayStr(), ts: Date.now(), lines, total
+      supplierNo: no, companyId: cid, date: $("b_date").value || todayStr(), ts: Date.now(), lines, total, paid, remaining: total - paid
     });
     await batch.commit();
     buyCart = [];
-    ["b_no", "b_qty", "b_cost"].forEach(i => $(i).value = "");
+    ["b_no", "b_qty", "b_cost", "b_paid"].forEach(i => $(i).value = "");
     msg("تم حفظ فاتورة الشراء وزادت الكميات في المخزن");
     renderBuy();
   } catch (e) { console.error(e); msg("الفاتورة ما اتحفظتش: " + (e.code || e.message)); }
