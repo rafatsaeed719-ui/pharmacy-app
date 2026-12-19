@@ -356,8 +356,40 @@ function renderIt() {
 }
 
 // ---------- المخزن والصلاحية ----------
+// ---------- حركة صنف: بيع وشراء بالتاريخ ----------
+let mvId = null;
+function renderMovement() {
+  if (!S) return;
+  const q = ($("mv_q")?.value || "").trim().toLowerCase();
+  const found = q ? S.items.filter(i => String(i.name || "").toLowerCase().includes(q) || String(i.barcode || "").includes(q)).slice(0, 12) : [];
+  $("mv_list").innerHTML = found.map(i => `<button class="sec" onclick="window.__mv('${i.id}')">${esc(i.name)} (${esc(i.form)})</button>`).join("") || (q ? `<span class="muted">مفيش صنف بالاسم ده</span>` : "");
+  const it = mvId && S.items.find(x => x.id === mvId);
+  if (!it) { $("mv_out").innerHTML = ""; return; }
+  const sales = [];
+  S.invoices.forEach(inv => inv.lines.forEach(l => {
+    if (l.itemId === it.id) sales.push({ ts: inv.ts || 0, date: inv.date, no: inv.no, who: inv.customer || "-", qty: l.qty, unit: l.unit, boxes: boxesNeeded(it, l.unit, l.qty) });
+  }));
+  const buys = [];
+  S.purchases.forEach(p => p.lines.forEach(l => {
+    if (l.itemId === it.id) buys.push({ ts: p.ts || 0, date: p.date, no: p.supplierNo, who: coName(p.companyId), qty: l.qty, bonus: l.bonus || 0 });
+  }));
+  sales.sort((a, b) => b.ts - a.ts); buys.sort((a, b) => b.ts - a.ts);
+  const soldBoxes = sales.reduce((s, x) => s + x.boxes, 0);
+  const boughtBoxes = buys.reduce((s, x) => s + x.qty + x.bonus, 0);
+  $("mv_out").innerHTML = `
+    <h3>${esc(it.name)} (${esc(it.form)}) - الباركود ${esc(it.barcode)}</h3>
+    <p>الموجود دلوقتي: <strong>${boxesOf(it)}</strong> علبة | اتباع منه: <strong>${soldBoxes.toFixed(2)}</strong> علبة | اتشرى منه (مع البونص): <strong>${boughtBoxes}</strong> علبة</p>
+    <h3>مرات البيع</h3>
+    <div class="wrap"><table><thead><tr><th>التاريخ</th><th>رقم الفاتورة</th><th>العميل</th><th>الكمية</th><th>بالعلبة</th></tr></thead><tbody>${sales.map(x => `<tr><td>${esc(x.date)}</td><td>${x.no}</td><td>${esc(x.who)}</td><td>${x.qty} ${esc(x.unit)}</td><td>${x.boxes.toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش بيع للصنف ده</td></tr>`}</tbody></table></div>
+    <h3>مرات الشراء</h3>
+    <div class="wrap"><table><thead><tr><th>التاريخ</th><th>رقم فاتورة الشركة</th><th>الشركة</th><th>الكمية</th><th>البونص</th></tr></thead><tbody>${buys.map(x => `<tr><td>${esc(x.date)}</td><td>${esc(x.no)}</td><td>${esc(x.who)}</td><td>${x.qty}</td><td>${x.bonus}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش شراء للصنف ده</td></tr>`}</tbody></table></div>`;
+}
+window.__mv = id => { mvId = id; renderMovement(); };
+$("mv_q").oninput = () => renderMovement();
+
 function renderSt() {
   if (!S) return;
+  renderMovement();
   const live = S.items.filter(i => !isExpired(i));
   $("st_body").innerHTML = live.map(i => {
     const d = daysLeft(i.expiry);
