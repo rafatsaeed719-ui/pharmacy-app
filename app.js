@@ -574,5 +574,25 @@ $("br_add").onclick = async () => {
   } catch (e) { $("br_msg").textContent = "حصل خطأ: " + (e.code || e.message); }
 };
 
+// ---------- كل الرسومات: زرار يظهرها ويخفيها ----------
+function wrapCharts() {
+  document.querySelectorAll("canvas").forEach(cv => {
+    if (cv.closest("[data-chartbox]") || cv.closest("#co_chart_wrap")) return;
+    const wrap = document.createElement("div");
+    wrap.dataset.chartbox = "1";
+    const btn = document.createElement("button");
+    btn.className = "sec";
+    btn.textContent = "إظهار / إخفاء الرسم البياني";
+    const body = document.createElement("div");
+    body.hidden = true;
+    body.style.marginTop = "8px";
+    cv.parentNode.insertBefore(wrap, cv);
+    body.appendChild(cv);
+    wrap.append(btn, body);
+    btn.onclick = () => { body.hidden = !body.hidden; };
+  });
+}
+wrapCharts();
+
 // ---------- PWA ----------
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
