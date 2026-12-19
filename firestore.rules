@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function isSignedIn() {
+      return request.auth != null && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function isOwner() {
+      return isSignedIn() && userDoc().data.role == 'owner';
+    }
+    function isPharmacy(pid) {
+      return isSignedIn() && userDoc().data.role == 'pharmacy' && userDoc().data.pid == pid;
+    }
+
+    // كل مستخدم يقرأ بياناته هو، والمالك يقرأ الكل. الكتابة في users للمالك بس.
+    match /users/{uid} {
+      allow read: if request.auth.uid == uid || isOwner();
+      allow write: if isOwner();
+    }
+
+    match /pharmacies/{pid} {
+      allow read: if isOwner() || isPharmacy(pid);
+      allow create: if isOwner();
+      // الصيدلية تعدّل بياناتها هي بس
+      allow update: if isOwner() || isPharmacy(pid);
+      allow delete: if false;
+
+      // الشركات والأصناف والفواتير: الصيدلية تشوف وتكتب بياناتها، والمالك يشوف الكل
+      match /{collectionName}/{docId} {
+        allow read, write: if isOwner() || isPharmacy(pid);
+      }
+    }
+  }
+}

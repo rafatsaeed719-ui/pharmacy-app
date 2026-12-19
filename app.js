@@ -1,0 +1,424 @@
+import { firebaseConfig } from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, writeBatch
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ---------- Firebase ----------
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+// تطبيق تاني عشان المالك يعمل حسابات الصيدليات من غير ما يتسجل خروج
+const secAuth = getAuth(initializeApp(firebaseConfig, "secondary"));
+
+// ---------- أدوات ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pad = n => String(n).padStart(2, "0");
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const daysLeft = e => e ? Math.round((new Date(e) - new Date(todayStr())) / 86400000) : null;
+const isExpired = it => !!it.expiry && daysLeft(it.expiry) < 0;
+const boxesOf = it => Number(it.boxes) || 0;
+const GROUPS = { normal: "عادي", otc: "أوتوسي (OTC)", doctor: "أصناف دكتور" };
+const emailOf = code => `${code.trim().toLowerCase()}@pharmacy.app`;
+const unitPrice = (it, u) => u === "شريط" ? (Number(it.price) || 0) / (it.perBox || 1) : (Number(it.price) || 0);
+const boxesNeeded = (it, u, q) => u === "شريط" ? q / (it.perBox || 1) : q;
+const PAL = ["#0f766e", "#2563eb", "#d97706", "#15803d", "#7e22ce", "#be123c", "#475569", "#0891b2", "#ca8a04", "#db2777"];
+const WD = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+
+// ---------- الحالة ----------
+let me = null;         // { role, pid }
+let S = null;          // بيانات الصيدلية الحالية
+let unsubs = [];
+let pharms = [];      // للمالك
+let cart = [];
+
+const coName = id => (S?.companies.find(c => c.id === id) || {}).name || "-";
+const itemById = id => S?.items.find(i => i.id === id);
+
+// ---------- تسجيل الدخول ----------
+$("l_btn").onclick = async () => {
+  const code = $("l_code").value.trim(), pass = $("l_pass").value;
+  if (!code || !pass) { $("l_msg").textContent = "اكتب الكود وكلمة السر"; return; }
+  $("l_msg").textContent = "جاري الدخول...";
+  try { await signInWithEmailAndPassword(auth, emailOf(code), pass); }
+  catch (e) { $("l_msg").textContent = "الكود أو كلمة السر غلط"; }
+};
+$("l_pass").onkeydown = e => { if (e.key === "Enter") $("l_btn").click(); };
+$("logout").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async user => {
+  unsubs.forEach(u => u()); unsubs = [];
+  if (!user) { me = null; S = null; showScreen("login"); return; }
+  const us = await getDoc(doc(db, "users", user.uid));
+  if (!us.exists()) {
+    $("l_msg").textContent = "الحساب ده مش مربوط بصيدلية";
+    await signOut(auth); return;
+  }
+  me = us.data();
+  $("who").textContent = me.role === "owner" ? "المالك" : "";
+  $("logout").hidden = false;
+  showScreen("app");
+  if (me.role === "owner") {
+    $("owner_bar").hidden = false;
+    $("tile_pharm").hidden = false;
+    await loadPharms();
+    selectPharm(me.pid || pharms[0]?.id);
+  } else {
+    selectPharm(me.pid);
+  }
+});
+
+function showScreen(which) {
+  $("login").hidden = which !== "login";
+  $("app").hidden = which !== "app";
+}
+
+// ---------- اختيار الصيدلية والاشتراك في بياناتها ----------
+function selectPharm(pid) {
+  unsubs.forEach(u => u()); unsubs = [];
+  if (!pid) { S = null; renderAll(); return; }
+  S = { pid, pharmacy: {}, companies: [], items: [], invoices: [] };
+  if (me.role === "owner") $("pharm_sel").value = pid;
+  getDoc(doc(db, "pharmacies", pid)).then(d => { if (S?.pid === pid) { S.pharmacy = d.data() || {}; renderAll(); } });
+  ["companies", "items", "invoices"].forEach(name => {
+    unsubs.push(onSnapshot(collection(db, "pharmacies", pid, name), snap => {
+      if (S?.pid !== pid) return;
+      S[name] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderAll();
+    }));
+  });
+}
+$("pharm_sel").onchange = e => selectPharm(e.target.value);
+
+async function loadPharms() {
+  const snap = await getDocs(collection(db, "pharmacies"));
+  pharms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  $("pharm_sel").innerHTML = pharms.map(p => `<option value="${esc(p.id)}">${esc(p.name || p.id)}</option>`).join("");
+  renderPharm();
+}
+
+// ---------- الواجهة والتنقل ----------
+const ICN = {
+  "t-home": ["#67e8f9", "#0e7490", '<path d="M12 24 L24 13 L36 24 V36 H12Z" fill="#fff"/><rect x="21" y="28" width="6" height="8" fill="#0e7490"/>'],
+  "t-pharm": ["#a5b4fc", "#4338ca", '<path d="M14 36 V16 L24 11 L34 16 V36Z" fill="#fff"/><rect x="20" y="26" width="8" height="10" fill="#4338ca"/><rect x="18" y="19" width="12" height="3" fill="#4338ca"/>'],
+  "t-co": ["#2dd4bf", "#0f766e", '<rect x="13" y="11" width="22" height="27" rx="2" fill="#fff"/><rect x="17" y="15" width="4" height="4" fill="#0f766e"/><rect x="27" y="15" width="4" height="4" fill="#0f766e"/><rect x="17" y="22" width="4" height="4" fill="#0f766e"/><rect x="27" y="22" width="4" height="4" fill="#0f766e"/><rect x="21" y="30" width="6" height="8" fill="#0f766e"/>'],
+  "t-it": ["#93c5fd", "#2563eb", '<g transform="rotate(-45 24 24)"><rect x="10" y="18" width="28" height="12" rx="6" fill="#fff"/><rect x="24" y="18" width="14" height="12" rx="6" fill="#bfdbfe"/></g>'],
+  "t-st": ["#fde68a", "#d97706", '<path d="M24 11 L37 17.5 L24 24 L11 17.5Z" fill="#fff"/><path d="M11 17.5 L24 24 V38 L11 31.5Z" fill="#e2e8f0"/><path d="M37 17.5 L24 24 V38 L37 31.5Z" fill="#cbd5e1"/>'],
+  "t-inv": ["#86efac", "#15803d", '<path d="M15 11 H33 V38 L30 36 L27 38 L24 36 L21 38 L18 36 L15 38Z" fill="#fff"/><rect x="19" y="17" width="10" height="2.5" fill="#94a3b8"/><rect x="19" y="22" width="10" height="2.5" fill="#94a3b8"/><rect x="19" y="27" width="6" height="2.5" fill="#94a3b8"/>'],
+  "t-hist": ["#d8b4fe", "#7e22ce", '<circle cx="16" cy="17" r="2.5" fill="#fff"/><rect x="21" y="15" width="13" height="4" rx="2" fill="#fff"/><circle cx="16" cy="25" r="2.5" fill="#fff"/><rect x="21" y="23" width="13" height="4" rx="2" fill="#fff"/><circle cx="16" cy="33" r="2.5" fill="#fff"/><rect x="21" y="31" width="13" height="4" rx="2" fill="#fff"/>'],
+  "t-otc": ["#fcd34d", "#b45309", '<rect x="12" y="14" width="24" height="20" rx="4" fill="#fff"/><rect x="17" y="19" width="14" height="3" rx="1.5" fill="#b45309"/><rect x="17" y="25" width="9" height="3" rx="1.5" fill="#b45309"/>'],
+  "t-exp": ["#fca5a5", "#991b1b", '<circle cx="24" cy="24" r="12" fill="#fff"/><path d="M18 18 L30 30 M30 18 L18 30" stroke="#991b1b" stroke-width="4" stroke-linecap="round"/>'],
+  "t-lb": ["#cbd5e1", "#475569", '<rect x="12" y="13" width="2" height="22" fill="#fff"/><rect x="16" y="13" width="4" height="22" fill="#fff"/><rect x="23" y="13" width="2" height="22" fill="#fff"/><rect x="27" y="13" width="5" height="22" fill="#fff"/><rect x="34" y="13" width="2" height="22" fill="#fff"/>'],
+  "t-set": ["#fda4af", "#be123c", '<circle cx="24" cy="24" r="10" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="4 3"/><circle cx="24" cy="24" r="5.5" fill="#fff"/>']
+};
+function svgFor(k) {
+  const [c1, c2, g] = ICN[k];
+  const id = "g" + k;
+  return `<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient><linearGradient id="${id}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect x="2" y="2" width="44" height="44" rx="12" fill="url(#${id})"/><rect x="2" y="2" width="44" height="22" rx="12" fill="url(#${id}h)"/>${g}</svg>`;
+}
+const TILES = [
+  ["t-pharm", "صيدلياتي"], ["t-co", "الشركات"], ["t-it", "الأصناف"], ["t-st", "المخزن والصلاحية"],
+  ["t-inv", "فاتورة بيع"], ["t-hist", "الفواتير"], ["t-otc", "أوتوسي (OTC)"], ["t-exp", "الإكسبير"],
+  ["t-lb", "ملصق باركود"], ["t-set", "بيانات الصيدلية"]
+];
+$("home_grid").innerHTML = TILES.map(([k, l]) => `<button class="tile" id="tile_${k.slice(2)}" data-go="${k}" ${k === "t-pharm" ? "hidden" : ""}>${svgFor(k)}<span>${l}</span></button>`).join("");
+document.querySelectorAll(".tile").forEach(t => t.onclick = () => showTab(t.dataset.go));
+// الزرار الرئيسي للرجوع
+$("nav").innerHTML = `<button class="on" data-t="t-home">${svgFor("t-home")}الرئيسية</button>`;
+$("nav").querySelector("button").onclick = () => showTab("t-home");
+
+function showTab(id) {
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === id));
+  $("nav").hidden = id === "t-home";
+  window.scrollTo(0, 0);
+  renderAll();
+}
+$("nav").hidden = true;
+
+// ---------- الشركات ----------
+function clearCo() { ["c_name", "c_rep", "c_phone", "c_dist", "c_notes", "c_edit"].forEach(i => $(i).value = ""); $("c_hint").textContent = ""; }
+$("c_save").onclick = () => {
+  if (!S) return;
+  const name = $("c_name").value.trim(); if (!name) { $("c_hint").textContent = "اكتب اسم الشركة الأول"; return; }
+  const rec = { name, rep: $("c_rep").value.trim(), phone: $("c_phone").value.trim(), dist: $("c_dist").value.trim(), notes: $("c_notes").value.trim() };
+  const ed = $("c_edit").value;
+  if (ed) updateDoc(doc(db, "pharmacies", S.pid, "companies", ed), rec).catch(console.error);
+  else addDoc(collection(db, "pharmacies", S.pid, "companies"), { ...rec, code: "C" + String(Date.now()).slice(-6) }).catch(console.error);
+  clearCo();
+};
+$("c_clear").onclick = clearCo;
+window.__ed = (kind, id) => {
+  if (kind === "co") {
+    const c = S.companies.find(x => x.id === id);
+    $("c_name").value = c.name; $("c_rep").value = c.rep || ""; $("c_phone").value = c.phone || ""; $("c_dist").value = c.dist || ""; $("c_notes").value = c.notes || "";
+    $("c_edit").value = id; $("c_hint").textContent = "تعديل الشركة كود " + c.code;
+  } else {
+    const i = S.items.find(x => x.id === id);
+    $("i_name").value = i.name; $("i_company").value = i.companyId; $("i_form").value = i.form; $("i_group").value = i.group;
+    $("i_doctor").value = i.doctor || ""; $("i_barcode").value = i.barcode; $("i_perbox").value = i.perBox; $("i_price").value = i.price;
+    $("i_boxes").value = i.boxes; $("i_expiry").value = i.expiry || ""; $("i_edit").value = id;
+    window.scrollTo(0, 0);
+  }
+};
+window.__del = (kind, id, btn) => {
+  if (btn.dataset.armed !== "1") { btn.dataset.armed = "1"; btn.textContent = "تأكيد"; return; }
+  if (kind === "co") {
+    S.items.filter(i => i.companyId === id).forEach(i => deleteDoc(doc(db, "pharmacies", S.pid, "items", i.id)).catch(console.error));
+    deleteDoc(doc(db, "pharmacies", S.pid, "companies", id)).catch(console.error);
+  } else {
+    deleteDoc(doc(db, "pharmacies", S.pid, "items", id)).catch(console.error);
+  }
+};
+
+function renderCo() {
+  if (!S) return;
+  $("co_body").innerHTML = S.companies.map(c => {
+    const its = S.items.filter(i => i.companyId === c.id);
+    const boxes = its.reduce((s, i) => s + boxesOf(i), 0);
+    const val = its.reduce((s, i) => s + boxesOf(i) * (Number(i.price) || 0), 0);
+    return `<tr><td><span class="tag">${esc(c.code)}</span></td><td>${esc(c.name)}</td><td>${esc(c.rep)}</td><td>${esc(c.phone)}</td><td>${its.length}</td><td>${boxes}</td><td>${val.toFixed(2)}</td><td class="row"><button class="sec" onclick="window.__ed('co','${c.id}')">تعديل</button><button class="sec del" onclick="window.__del('co','${c.id}',this)">حذف</button></td></tr>`;
+  }).join("") || `<tr><td colspan="8" class="muted">مفيش شركات</td></tr>`;
+}
+
+// ---------- الأصناف ----------
+function clearIt() { ["i_name", "i_doctor", "i_barcode", "i_price", "i_expiry", "i_edit"].forEach(i => $(i).value = ""); $("i_perbox").value = "1"; $("i_boxes").value = "0"; $("i_group").value = "normal"; $("i_form").value = "أقراص"; }
+$("i_save").onclick = () => {
+  if (!S) return;
+  const name = $("i_name").value.trim(); const companyId = $("i_company").value;
+  if (!name || !companyId) return;
+  const group = $("i_group").value;
+  const rec = {
+    name, companyId, form: $("i_form").value, group,
+    doctor: group === "doctor" ? $("i_doctor").value.trim() : "",
+    barcode: $("i_barcode").value.trim() || ("6" + String(Date.now()).slice(-11)),
+    perBox: Math.max(1, Number($("i_perbox").value) || 1),
+    price: Number($("i_price").value) || 0,
+    boxes: Math.max(0, Number($("i_boxes").value) || 0),
+    expiry: $("i_expiry").value
+  };
+  const ed = $("i_edit").value;
+  if (ed) updateDoc(doc(db, "pharmacies", S.pid, "items", ed), rec).catch(console.error);
+  else addDoc(collection(db, "pharmacies", S.pid, "items"), rec).catch(console.error);
+  clearIt();
+};
+$("i_clear").onclick = clearIt;
+$("i_search").oninput = renderIt; $("i_filter").onchange = renderIt;
+
+function expTag(it) {
+  if (!it.expiry) return `<span class="muted">-</span>`;
+  const d = daysLeft(it.expiry);
+  if (d < 0) return `<span class="tag exp">منتهي</span>`;
+  if (d <= 90) return `<span class="tag near">باقي ${d} يوم</span>`;
+  return `<span class="tag ok">${esc(it.expiry)}</span>`;
+}
+function renderIt() {
+  if (!S) return;
+  const q = $("i_search").value.trim().toLowerCase(), f = $("i_filter").value;
+  const list = S.items.filter(i => (!f || i.group === f) && (!q || i.name.toLowerCase().includes(q) || String(i.barcode).includes(q)));
+  $("it_body").innerHTML = list.map(i => `<tr><td>${esc(i.name)}${i.doctor ? `<div class="muted">د. ${esc(i.doctor)}</div>` : ""}</td><td>${esc(coName(i.companyId))}</td><td>${esc(i.form)}</td><td>${GROUPS[i.group] || ""}</td><td>${esc(i.barcode)}</td><td>${i.perBox}</td><td>${(Number(i.price) || 0).toFixed(2)}</td><td>${boxesOf(i)}</td><td>${expTag(i)}</td><td class="row"><button class="sec" onclick="window.__ed('it','${i.id}')">تعديل</button><button class="sec del" onclick="window.__del('it','${i.id}',this)">حذف</button></td></tr>`).join("") || `<tr><td colspan="10" class="muted">مفيش أصناف</td></tr>`;
+  const cur = $("i_company").value;
+  $("i_company").innerHTML = S.companies.map(c => `<option value="${c.id}">${esc(c.code)} - ${esc(c.name)}</option>`).join("") || `<option value="">أضف شركة الأول</option>`;
+  if (cur) $("i_company").value = cur;
+}
+
+// ---------- المخزن والصلاحية ----------
+function renderSt() {
+  if (!S) return;
+  const live = S.items.filter(i => !isExpired(i));
+  $("st_body").innerHTML = live.map(i => {
+    const d = daysLeft(i.expiry);
+    const st = !i.expiry ? `<span class="muted">بدون تاريخ</span>` : d <= 90 ? `<span class="tag near">قرب الانتهاء</span>` : `<span class="tag ok">سليم</span>`;
+    return `<tr><td>${esc(i.name)}</td><td>${esc(coName(i.companyId))}</td><td>${boxesOf(i)}</td><td>${esc(i.expiry || "-")}</td><td>${st}</td></tr>`;
+  }).join("") || `<tr><td colspan="5" class="muted">مفيش أصناف سليمة</td></tr>`;
+}
+
+// ---------- الفواتير ----------
+function renderInvSel() {
+  if (!S) return;
+  const cur = $("v_item").value;
+  const av = S.items.filter(i => !isExpired(i) && boxesOf(i) > 0);
+  $("v_item").innerHTML = av.map(i => `<option value="${i.id}">${esc(i.name)} - ${esc(coName(i.companyId))} (متاح ${boxesOf(i)} علبة)</option>`).join("") || `<option value="">مفيش أصناف متاحة</option>`;
+  if (cur && av.some(i => i.id === cur)) $("v_item").value = cur;
+}
+function renderCart() {
+  $("v_lines").innerHTML = cart.map((l, i) => `<tr><td>${esc(l.name)}</td><td>${l.unit}</td><td>${l.qty}</td><td>${l.unitPrice.toFixed(2)}</td><td>${l.total.toFixed(2)}</td><td><button class="sec del" onclick="window.__rm(${i})">حذف</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">الفاتورة فاضية</td></tr>`;
+  $("v_total").textContent = cart.reduce((s, l) => s + l.total, 0).toFixed(2);
+}
+window.__rm = i => { cart.splice(i, 1); renderCart(); };
+$("v_add").onclick = () => {
+  const it = itemById($("v_item").value); const q = Number($("v_qty").value); const u = $("v_unit").value;
+  $("v_msg").textContent = "";
+  if (!it || !(q > 0)) { $("v_msg").textContent = "اختار صنف وكمية"; return; }
+  const need = cart.filter(l => l.itemId === it.id).reduce((s, l) => s + boxesNeeded(it, l.unit, l.qty), 0) + boxesNeeded(it, u, q);
+  if (need > boxesOf(it)) { $("v_msg").textContent = "الكمية المتاحة مش كفاية"; return; }
+  const up = unitPrice(it, u);
+  cart.push({ itemId: it.id, name: it.name, unit: u, qty: q, unitPrice: up, total: up * q });
+  renderCart();
+};
+$("v_clear").onclick = () => { cart = []; $("v_cust").value = ""; $("v_paid").value = ""; $("v_msg").textContent = ""; renderCart(); };
+$("v_save").onclick = async () => {
+  if (!S) return;
+  if (!cart.length) { $("v_msg").textContent = "ضيف أصناف الأول"; return; }
+  const total = cart.reduce((s, l) => s + l.total, 0);
+  const pv = $("v_paid").value;
+  const paid = pv === "" ? total : Math.min(Math.max(0, Number(pv) || 0), total);
+  const no = S.invoices.reduce((m, i) => Math.max(m, i.no || 0), 0) + 1;
+  // خصم المخزن بالتجميع عشان لو الصنف اتكرر في أكتر من سطر
+  const newBoxes = {};
+  cart.forEach(l => { const it = itemById(l.itemId); if (!it) return; newBoxes[it.id] = (newBoxes[it.id] ?? boxesOf(it)) - boxesNeeded(it, l.unit, l.qty); });
+  const batch = writeBatch(db);
+  Object.entries(newBoxes).forEach(([id, v]) => batch.update(doc(db, "pharmacies", S.pid, "items", id), { boxes: Math.max(0, v) }));
+  batch.set(doc(collection(db, "pharmacies", S.pid, "invoices")), {
+    no, ts: Date.now(), date: new Date().toLocaleString("ar-EG"), customer: $("v_cust").value.trim(),
+    lines: cart, total, paid, remaining: total - paid
+  });
+  batch.commit().catch(console.error);
+  cart = []; $("v_cust").value = ""; $("v_paid").value = ""; $("v_msg").textContent = "تم حفظ الفاتورة رقم " + no;
+  renderCart(); showInv(no, "inv_view");
+};
+
+function showInv(no, target) {
+  const inv = S?.invoices.find(x => x.no === no);
+  if (!inv) { $(target).innerHTML = ""; return; }
+  const p = S.pharmacy || {};
+  $(target).innerHTML = `<div style="text-align:center"><strong>${esc(p.name || "اسم الصيدلية")}</strong><div class="muted">${esc(p.addr)} - ${esc(p.phone)}</div></div>
+  <div class="row" style="justify-content:space-between;margin:10px 0"><span>فاتورة رقم <strong>${inv.no}</strong></span><span>${esc(inv.date)}</span><span>العميل: ${esc(inv.customer || "-")}</span></div>
+  <table><thead><tr><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${inv.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${l.unit}</td><td>${l.qty}</td><td>${l.unitPrice.toFixed(2)}</td><td>${l.total.toFixed(2)}</td></tr>`).join("")}</tbody></table>
+  <div style="margin-top:10px"><strong>الإجمالي: ${inv.total.toFixed(2)}</strong> | المدفوع: ${inv.paid.toFixed(2)} | المتبقي: ${inv.remaining.toFixed(2)}</div>`;
+}
+function renderHist() {
+  if (!S) return;
+  const q = $("h_q").value.trim().toLowerCase();
+  const list = S.invoices.slice().sort((a, b) => b.no - a.no).filter(inv => !q || String(inv.no) === q || inv.lines.some(l => l.name.toLowerCase().includes(q)));
+  $("h_body").innerHTML = list.map(inv => `<tr><td>${inv.no}</td><td>${esc(inv.date)}</td><td>${esc(inv.customer || "-")}</td><td>${inv.total.toFixed(2)}</td><td>${inv.paid.toFixed(2)}</td><td>${inv.remaining.toFixed(2)}</td><td><button class="sec" onclick="window.__inv(${inv.no})">عرض</button></td></tr>`).join("") || `<tr><td colspan="7" class="muted">مفيش فواتير</td></tr>`;
+}
+window.__inv = no => showInv(no, "h_view");
+$("h_q").oninput = renderHist;
+
+// ---------- أوتوسي والإكسبير ----------
+function renderOtc() {
+  if (!S) return;
+  const its = S.items.filter(i => i.group === "otc");
+  const val = its.reduce((s, i) => s + boxesOf(i) * (Number(i.price) || 0), 0);
+  const boxes = its.reduce((s, i) => s + boxesOf(i), 0);
+  const ids = new Set(its.map(i => i.id));
+  let sales = 0; S.invoices.forEach(inv => inv.lines.forEach(l => { if (ids.has(l.itemId)) sales += l.total; }));
+  $("o_sum").innerHTML = `<div class="stats"><div class="card"><div class="muted">عدد الأصناف</div><strong>${its.length}</strong></div><div class="card"><div class="muted">الكمية (علب)</div><strong>${boxes}</strong></div><div class="card"><div class="muted">قيمة المخزن</div><strong>${val.toFixed(2)}</strong></div><div class="card"><div class="muted">مبيعات الأوتوسي</div><strong>${sales.toFixed(2)}</strong></div></div>`;
+  $("o_body").innerHTML = its.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(coName(i.companyId))}</td><td>${esc(i.form)}</td><td>${esc(i.barcode)}</td><td>${boxesOf(i)}</td><td>${(Number(i.price) || 0).toFixed(2)}</td><td>${expTag(i)}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">مفيش أصناف أوتوسي</td></tr>`;
+}
+function renderExp() {
+  if (!S) return;
+  const ex = S.items.filter(isExpired);
+  const val = ex.reduce((s, i) => s + boxesOf(i) * (Number(i.price) || 0), 0);
+  const boxes = ex.reduce((s, i) => s + boxesOf(i), 0);
+  $("e_sum").innerHTML = `<div class="stats"><div class="card"><div class="muted">عدد الأصناف المنتهية</div><strong>${ex.length}</strong></div><div class="card"><div class="muted">الكمية (علب)</div><strong>${boxes}</strong></div><div class="card"><div class="muted">قيمة المنتهي</div><strong>${val.toFixed(2)}</strong></div></div>`;
+  $("e_body").innerHTML = ex.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(coName(i.companyId))}</td><td>${GROUPS[i.group] || ""}</td><td>${esc(i.expiry)}</td><td>${boxesOf(i)}</td><td>${(boxesOf(i) * (Number(i.price) || 0)).toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">مفيش أصناف منتهية</td></tr>`;
+}
+
+// ---------- الباركود وبيانات الصيدلية ----------
+function renderLabel() {
+  if (!S) return;
+  const sel = $("l_item"); const cur = sel.value;
+  sel.innerHTML = S.items.map(i => `<option value="${i.id}">${esc(i.name)}</option>`).join("") || `<option value="">مفيش أصناف</option>`;
+  if (cur) sel.value = cur;
+  const it = itemById(sel.value); const out = $("l_out");
+  if (!it) { out.innerHTML = ""; return; }
+  out.innerHTML = `<div class="pn">${esc(S.pharmacy.name || "اسم الصيدلية")}</div><div>${esc(it.name)}</div><svg id="bc"></svg><div class="muted">${esc(S.pharmacy.phone || "")}</div>`;
+  try { window.JsBarcode("#bc", String(it.barcode), { format: "CODE128", displayValue: true, width: Number($("l_w").value) || 1.5, height: 50, fontSize: 12, margin: 4 }); }
+  catch (e) { out.insertAdjacentHTML("beforeend", `<div class="muted">الباركود مش متوافق</div>`); }
+}
+$("l_item").onchange = renderLabel; $("l_w").oninput = renderLabel;
+
+function renderSet() {
+  if (!S || document.activeElement?.closest("#t-set")) return;
+  $("p_name").value = S.pharmacy.name || ""; $("p_phone").value = S.pharmacy.phone || ""; $("p_addr").value = S.pharmacy.addr || "";
+}
+$("p_save").onclick = async () => {
+  if (!S) return;
+  try {
+    await updateDoc(doc(db, "pharmacies", S.pid), { name: $("p_name").value.trim(), phone: $("p_phone").value.trim(), addr: $("p_addr").value.trim() });
+    $("p_msg").textContent = "تم الحفظ";
+  } catch (e) { $("p_msg").textContent = "ما اتحفظش، راجع الصلاحيات"; }
+};
+
+// ---------- صيدلياتي (للمالك) ----------
+function renderPharm() {
+  if (me?.role !== "owner") return;
+  $("pharm_body").innerHTML = pharms.map(p => `<tr><td><span class="tag">${esc(p.id)}</span></td><td>${esc(p.name)}</td><td>${esc(p.phone)}</td><td>${esc(p.addr)}</td><td><button class="sec" onclick="window.__open('${esc(p.id)}')">فتح</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش صيدليات</td></tr>`;
+}
+window.__open = pid => { selectPharm(pid); showTab("t-home"); };
+$("np_add").onclick = async () => {
+  const code = $("np_code").value.trim().toLowerCase(), name = $("np_name").value.trim(), pass = $("np_pass").value;
+  if (!/^[a-z0-9]{3,}$/.test(code) || pass.length < 6 || !name) {
+    $("np_msg").textContent = "الكود حروف/أرقام إنجليزي (3 على الأقل)، وكلمة السر 6 حروف على الأقل، والاسم مطلوب"; return;
+  }
+  try {
+    const cred = await createUserWithEmailAndPassword(secAuth, emailOf(code), pass);
+    await signOut(secAuth);
+    await setDoc(doc(db, "users", cred.user.uid), { role: "pharmacy", pid: code });
+    await setDoc(doc(db, "pharmacies", code), { name, phone: $("np_phone").value.trim(), addr: $("np_addr").value.trim(), createdAt: Date.now() });
+    $("np_msg").textContent = "تمت إضافة الصيدلية";
+    ["np_code", "np_name", "np_pass", "np_phone", "np_addr"].forEach(i => $(i).value = "");
+    await loadPharms();
+  } catch (e) { $("np_msg").textContent = "حصل خطأ: " + (e.code || e.message); }
+};
+
+// ---------- الرسوم البيانية ----------
+function mkChart(id, type, labels, data, opts = {}) {
+  const c = $(id);
+  if (!c || typeof Chart === "undefined") return;
+  c.__ch && c.__ch.destroy();
+  c.__ch = new Chart(c, {
+    type,
+    data: { labels, datasets: [{ label: opts.label || "", data, backgroundColor: labels.map((_, i) => PAL[i % PAL.length]), borderRadius: 6 }] },
+    options: { responsive: true, plugins: { legend: { display: type === "doughnut", position: "bottom" }, title: { display: !!opts.title, text: opts.title || "" } } }
+  });
+}
+function drawCharts() {
+  if (!S) return;
+  const cos = S.companies;
+  mkChart("ch_co", "bar", cos.map(c => c.name), cos.map(c => S.items.filter(i => i.companyId === c.id).reduce((s, i) => s + boxesOf(i) * (Number(i.price) || 0), 0)), { label: "قيمة المخزن", title: "قيمة المخزن لكل شركة" });
+  const gr = ["normal", "otc", "doctor"];
+  mkChart("ch_it", "doughnut", gr.map(g => GROUPS[g]), gr.map(g => S.items.filter(i => i.group === g).length), { title: "الأصناف حسب المجموعة" });
+  const live = S.items.filter(i => !isExpired(i));
+  const near = live.filter(i => i.expiry && daysLeft(i.expiry) <= 90).length;
+  const ok = live.filter(i => !i.expiry || daysLeft(i.expiry) > 90).length;
+  mkChart("ch_st", "doughnut", ["سليم", "قرب الانتهاء", "منتهي"], [ok, near, S.items.filter(isExpired).length], { title: "حالة الصلاحية" });
+  mkChart("ch_stc", "bar", cos.map(c => c.name), cos.map(c => S.items.filter(i => i.companyId === c.id && !isExpired(i)).reduce((s, i) => s + boxesOf(i), 0)), { label: "علب", title: "الكمية بالعلب لكل شركة" });
+  const sales = {};
+  S.invoices.forEach(inv => inv.lines.forEach(l => { const it = itemById(l.itemId); const n = it ? coName(it.companyId) : "-"; sales[n] = (sales[n] || 0) + l.total; }));
+  mkChart("ch_sales", "bar", Object.keys(sales), Object.values(sales), { label: "المبيعات", title: "المبيعات لكل شركة" });
+  mkChart("ch_line", "bar", S.invoices.map(i => "#" + i.no), S.invoices.map(i => i.total), { label: "إجمالي الفاتورة", title: "إجمالي كل فاتورة" });
+}
+function drawHome() {
+  if (!S) return;
+  const sold = {}, sales = {};
+  S.invoices.forEach(inv => inv.lines.forEach(l => {
+    const it = itemById(l.itemId); if (!it) return;
+    sold[it.name] = (sold[it.name] || 0) + boxesNeeded(it, l.unit, l.qty);
+    const cn = coName(it.companyId); sales[cn] = (sales[cn] || 0) + l.total;
+  }));
+  const top = Object.entries(sold).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  mkChart("h_top", "bar", top.map(x => x[0]), top.map(x => +x[1].toFixed(2)), { label: "علب", title: "أكثر الأصناف مبيعا" });
+  const days = [0, 0, 0, 0, 0, 0, 0];
+  S.invoices.forEach(inv => { if (inv.ts) days[new Date(inv.ts).getDay()] += inv.total; });
+  mkChart("h_day", "bar", WD, days.map(x => +x.toFixed(2)), { label: "الإجمالي", title: "الفلوس اليومية حسب يوم الأسبوع" });
+  const topCo = Object.entries(sales).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  mkChart("h_co", "bar", topCo.map(x => x[0]), topCo.map(x => +x[1].toFixed(2)), { label: "المبيعات", title: "أعلى 10 شركات مبيعات" });
+}
+
+// ---------- رسم كل حاجة ----------
+function renderAll() {
+  if (!S) { if (me?.role === "owner") renderPharm(); return; }
+  renderCo(); renderIt(); renderSt(); renderInvSel(); renderCart(); renderHist();
+  renderOtc(); renderExp(); renderLabel(); renderSet(); renderPharm();
+  drawCharts(); drawHome();
+}
+
+// ---------- PWA ----------
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

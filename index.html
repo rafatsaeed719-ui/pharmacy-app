@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>برنامج الصيدلية</title>
+<meta name="theme-color" content="#0ea5e9">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+</head>
+<body>
+
+<header>
+  <span>برنامج الصيدلية</span>
+  <span class="spacer"></span>
+  <span id="who" style="font-size:14px"></span>
+  <button class="sec" id="logout" hidden>خروج</button>
+</header>
+
+<!-- شاشة الدخول -->
+<div id="login" hidden>
+  <div class="card login">
+    <h3>تسجيل الدخول</h3>
+    <div class="row" style="flex-direction:column;align-items:stretch">
+      <label>الكود<input id="l_code" autocomplete="username"></label>
+      <label>كلمة السر<input id="l_pass" type="password" autocomplete="current-password"></label>
+      <button class="act" id="l_btn">دخول</button>
+      <p class="muted" id="l_msg"></p>
+    </div>
+  </div>
+</div>
+
+<!-- التطبيق -->
+<div id="app" hidden>
+  <nav id="nav"></nav>
+
+  <main>
+    <!-- الرئيسية -->
+    <section id="t-home" class="on">
+      <div class="card" id="owner_bar" hidden>
+        <label>الصيدلية الحالية
+          <select id="pharm_sel"></select>
+        </label>
+      </div>
+      <div class="tiles" id="home_grid"></div>
+      <div class="hcharts">
+        <div class="card"><h3>أكثر الأصناف مبيعا (بالعلب)</h3><canvas id="h_top"></canvas></div>
+        <div class="card"><h3>الفلوس اليومية حسب يوم الأسبوع</h3><canvas id="h_day"></canvas></div>
+        <div class="card"><h3>أعلى 10 شركات مبيعات</h3><canvas id="h_co"></canvas></div>
+      </div>
+    </section>
+
+    <!-- صيدلياتي (للمالك) -->
+    <section id="t-pharm">
+      <div class="card">
+        <h3>إضافة صيدلية جديدة</h3>
+        <div class="grid">
+          <label>الكود (حروف وأرقام إنجليزي)<input id="np_code"></label>
+          <label>اسم الصيدلية<input id="np_name"></label>
+          <label>كلمة السر (6 حروف على الأقل)<input id="np_pass" type="password"></label>
+          <label>الهاتف<input id="np_phone"></label>
+          <label>العنوان<input id="np_addr"></label>
+        </div>
+        <div class="row" style="margin-top:10px"><button class="act" id="np_add">إضافة</button><span class="muted" id="np_msg"></span></div>
+      </div>
+      <div class="card wrap">
+        <h3>صيدلياتي</h3>
+        <table><thead><tr><th>الكود</th><th>الاسم</th><th>الهاتف</th><th>العنوان</th><th></th></tr></thead><tbody id="pharm_body"></tbody></table>
+      </div>
+    </section>
+
+    <!-- الشركات -->
+    <section id="t-co">
+      <div class="card"><canvas id="ch_co"></canvas></div>
+      <div class="card">
+        <h3>إضافة / تعديل شركة</h3>
+        <div class="grid">
+          <label>اسم الشركة<input id="c_name"></label>
+          <label>اسم المندوب<input id="c_rep"></label>
+          <label>رقم المندوب<input id="c_phone"></label>
+          <label>رقم الموزع<input id="c_dist"></label>
+          <label>ملاحظات<input id="c_notes"></label>
+        </div>
+        <input id="c_edit" type="hidden">
+        <p class="muted" id="c_hint"></p>
+        <div class="row"><button class="act" id="c_save">حفظ</button><button class="sec" id="c_clear">مسح</button></div>
+      </div>
+      <div class="card wrap">
+        <table><thead><tr><th>الكود</th><th>الشركة</th><th>المندوب</th><th>الهاتف</th><th>عدد الأصناف</th><th>المخزن (علب)</th><th>قيمة المخزن</th><th></th></tr></thead><tbody id="co_body"></tbody></table>
+      </div>
+    </section>
+
+    <!-- الأصناف -->
+    <section id="t-it">
+      <div class="card"><canvas id="ch_it"></canvas></div>
+      <div class="card">
+        <h3>إضافة / تعديل صنف</h3>
+        <div class="grid">
+          <label>اسم الصنف<input id="i_name"></label>
+          <label>الشركة<select id="i_company"></select></label>
+          <label>الشكل<select id="i_form">
+            <option>أقراص</option><option>كريم</option><option>جل</option><option>شراب</option><option>نقط</option><option>بخاخ</option><option>ضاغط</option><option>لصقات</option><option>فوار</option><option>زيوت</option><option>ورقيات</option><option>أخرى</option>
+          </select></label>
+          <label>المجموعة<select id="i_group"><option value="normal">عادي</option><option value="otc">أوتوسي (OTC)</option><option value="doctor">أصناف دكتور</option></select></label>
+          <label>اسم الدكتور<input id="i_doctor"></label>
+          <label>الباركود<input id="i_barcode" placeholder="يتولد تلقائي لو فاضي"></label>
+          <label>شرايط في العلبة<input id="i_perbox" type="number" min="1" value="1"></label>
+          <label>سعر العلبة<input id="i_price" type="number" min="0" step="0.01"></label>
+          <label>الكمية (علب)<input id="i_boxes" type="number" min="0" value="0"></label>
+          <label>تاريخ الصلاحية<input id="i_expiry" type="date"></label>
+        </div>
+        <input id="i_edit" type="hidden">
+        <div class="row" style="margin-top:10px"><button class="act" id="i_save">حفظ</button><button class="sec" id="i_clear">مسح</button></div>
+      </div>
+      <div class="card">
+        <div class="row"><input id="i_search" placeholder="بحث بالاسم أو الباركود" style="flex:1"><select id="i_filter"><option value="">كل المجموعات</option><option value="normal">عادي</option><option value="otc">أوتوسي</option><option value="doctor">دكتور</option></select></div>
+      </div>
+      <div class="card wrap">
+        <table><thead><tr><th>الصنف</th><th>الشركة</th><th>الشكل</th><th>المجموعة</th><th>الباركود</th><th>شرايط/علبة</th><th>السعر</th><th>الكمية</th><th>الصلاحية</th><th></th></tr></thead><tbody id="it_body"></tbody></table>
+      </div>
+    </section>
+
+    <!-- المخزن والصلاحية -->
+    <section id="t-st">
+      <div class="card grid"><div><canvas id="ch_st"></canvas></div><div><canvas id="ch_stc"></canvas></div></div>
+      <div class="card wrap">
+        <h3>المخزن</h3>
+        <table><thead><tr><th>الصنف</th><th>الشركة</th><th>الكمية (علب)</th><th>الصلاحية</th><th>الحالة</th></tr></thead><tbody id="st_body"></tbody></table>
+      </div>
+    </section>
+
+    <!-- فاتورة بيع -->
+    <section id="t-inv">
+      <div class="card">
+        <h3>فاتورة بيع جديدة</h3>
+        <div class="grid">
+          <label>اسم العميل (اختياري)<input id="v_cust"></label>
+          <label>الصنف<select id="v_item"></select></label>
+          <label>الكمية<input id="v_qty" type="number" min="1" value="1"></label>
+          <label>الوحدة<select id="v_unit"><option>علبة</option><option>شريط</option></select></label>
+        </div>
+        <div class="row" style="margin-top:10px"><button class="act" id="v_add">إضافة للفاتورة</button><span class="muted" id="v_msg"></span></div>
+      </div>
+      <div class="card wrap">
+        <table><thead><tr><th>الصنف</th><th>الوحدة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th></th></tr></thead><tbody id="v_lines"></tbody></table>
+        <div class="row" style="justify-content:space-between;margin-top:10px">
+          <strong>الإجمالي: <span id="v_total">0.00</span></strong>
+          <label style="min-width:170px">المدفوع (فاضي = الكل)<input id="v_paid" type="number" min="0" step="0.01"></label>
+        </div>
+        <div class="row" style="margin-top:10px"><button class="act" id="v_save">حفظ الفاتورة</button><button class="sec" id="v_clear">مسح</button></div>
+      </div>
+      <div class="card" id="inv_view"></div>
+    </section>
+
+    <!-- الفواتير -->
+    <section id="t-hist">
+      <div class="card"><input id="h_q" placeholder="رقم الفاتورة أو اسم صنف" style="width:100%"></div>
+      <div class="card wrap">
+        <table><thead><tr><th>رقم</th><th>التاريخ</th><th>العميل</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th></th></tr></thead><tbody id="h_body"></tbody></table>
+      </div>
+      <div class="card" id="h_view"></div>
+    </section>
+
+    <!-- أوتوسي -->
+    <section id="t-otc">
+      <div id="o_sum"></div>
+      <div class="card wrap">
+        <h3>أصناف أوتوسي (OTC)</h3>
+        <table><thead><tr><th>الصنف</th><th>الشركة</th><th>الشكل</th><th>الباركود</th><th>الكمية (علب)</th><th>السعر</th><th>الصلاحية</th></tr></thead><tbody id="o_body"></tbody></table>
+      </div>
+    </section>
+
+    <!-- الإكسبير -->
+    <section id="t-exp">
+      <div id="e_sum"></div>
+      <div class="card wrap">
+        <h3>منتهي الصلاحية</h3>
+        <table><thead><tr><th>الصنف</th><th>الشركة</th><th>المجموعة</th><th>انتهت في</th><th>الكمية (علب)</th><th>القيمة</th></tr></thead><tbody id="e_body"></tbody></table>
+      </div>
+    </section>
+
+    <!-- ملصق باركود -->
+    <section id="t-lb">
+      <div class="card">
+        <h3>ملصق باركود</h3>
+        <div class="row"><select id="l_item" style="flex:1"></select><label style="min-width:110px">حجم الكود<input id="l_w" type="number" min="1" max="3" step="0.5" value="1.5"></label></div>
+        <p class="muted">الطباعة من المتصفح (Ctrl+P). المعاينة هنا للشكل.</p>
+        <div id="l_out" class="label"></div>
+      </div>
+    </section>
+
+    <!-- بيانات الصيدلية -->
+    <section id="t-set">
+      <div class="card">
+        <h3>بيانات الصيدلية (تظهر على الملصق والفاتورة)</h3>
+        <div class="grid">
+          <label>اسم الصيدلية<input id="p_name"></label>
+          <label>الهاتف<input id="p_phone"></label>
+          <label>العنوان<input id="p_addr"></label>
+        </div>
+        <div class="row" style="margin-top:10px"><button class="act" id="p_save">حفظ</button><span class="muted" id="p_msg"></span></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

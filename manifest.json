@@ -1,0 +1,10 @@
+{
+  "name": "برنامج الصيدلية",
+  "short_name": "الصيدلية",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#e0f7ff",
+  "theme_color": "#0ea5e9",
+  "lang": "ar",
+  "dir": "rtl"
+}
