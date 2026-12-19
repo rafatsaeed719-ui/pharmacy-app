@@ -1,6 +1,6 @@
 // الشبكة أولا، والكاش احتياطي لو مفيش نت. كده التحديثات بتظهر على طول.
 const CACHE = 'pharmacy-v2';
-const SHELL = ['./', './index.html', './style.css', './app.js', './firebase-config.js', './manifest.json'];
+const SHELL = ['./', './index.html', './style.css', './app.js', './firebase-config.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
