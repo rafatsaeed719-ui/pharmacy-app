@@ -41,6 +41,12 @@ let unsubs = [];
 let pharms = [];      // للمالك
 let cart = [];
 
+// خيارات الشركات مع بحث بالاسم أو الكود؛ الشركة المختارة بتفضل موجودة حتى لو مش في نتيجة البحث
+function companyOptions(searchId, selected) {
+  const q = ($(searchId)?.value || "").trim().toLowerCase();
+  const list = S.companies.filter(c => !q || `${c.name} ${c.code}`.toLowerCase().includes(q) || c.id === selected);
+  return list.map(c => `<option value="${c.id}" ${c.id === selected ? "selected" : ""}>${esc(c.code)} - ${esc(c.name)}</option>`).join("");
+}
 const coName = id => (S?.companies.find(c => c.id === id) || {}).name || "-";
 const itemById = id => S?.items.find(i => i.id === id);
 
@@ -345,7 +351,7 @@ function renderIt() {
   const list = S.items.filter(i => (!f || i.group === f) && (!q || i.name.toLowerCase().includes(q) || String(i.barcode).includes(q)));
   $("it_body").innerHTML = list.map(i => `<tr><td>${esc(i.name)}${i.doctor ? `<div class="muted">د. ${esc(i.doctor)}</div>` : ""}</td><td>${esc(coName(i.companyId))}</td><td>${esc(i.form)}</td><td>${GROUPS[i.group] || ""}</td><td>${esc(i.barcode)}</td><td>${i.perBox}</td><td>${(Number(i.price) || 0).toFixed(2)}</td><td>${discOf(i)}%</td><td>${costOf(i).toFixed(2)}</td><td>${gainOf(i).toFixed(2)}</td><td>${boxesOf(i)}</td><td>${expTag(i)}</td><td class="row"><button class="sec" onclick="window.__qty('${i.id}')">الكمية</button><button class="sec" onclick="window.__ed('it','${i.id}')">تعديل</button><button class="sec del" onclick="window.__del('it','${i.id}',this)">حذف</button></td></tr>`).join("") || `<tr><td colspan="13" class="muted">مفيش أصناف</td></tr>`;
   const cur = $("i_company").value;
-  $("i_company").innerHTML = S.companies.map(c => `<option value="${c.id}">${esc(c.code)} - ${esc(c.name)}</option>`).join("") || `<option value="">أضف شركة الأول</option>`;
+  $("i_company").innerHTML = companyOptions("i_cosearch", $("i_company").value) || `<option value="">أضف شركة الأول</option>`;
   if (cur) $("i_company").value = cur;
 }
 
@@ -620,7 +626,7 @@ function renderBuyItems() {
 function renderBuy() {
   if (!S) return;
   const curCo = $("b_company").value;
-  $("b_company").innerHTML = S.companies.map(c => `<option value="${c.id}">${esc(c.code)} - ${esc(c.name)}</option>`).join("") || `<option value="">أضف شركة الأول</option>`;
+  $("b_company").innerHTML = companyOptions("b_cosearch", $("b_company").value) || `<option value="">أضف شركة الأول</option>`;
   if (curCo) $("b_company").value = curCo;
   renderBuyItems();
   renderBuyGrid();
@@ -635,6 +641,8 @@ function renderBuy() {
   $("b_hist").innerHTML = S.purchases.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).map(p => `<tr><td>${esc(p.supplierNo)}</td><td>${esc(p.date)}</td><td>${esc(coName(p.companyId))}</td><td>${p.lines.length}</td><td>${p.total.toFixed(2)}</td><td>${(p.paid ?? p.total).toFixed(2)}</td><td>${(p.remaining || 0).toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش فواتير شراء لسه</td></tr>`;
 }
 $("b_company").onchange = () => { renderBuyGrid(true); renderBuy(); };
+$("b_cosearch").oninput = () => renderBuy();
+$("i_cosearch").oninput = () => renderIt();
 const BUY_FIELDS = ["b_name", "b_form", "b_group", "b_barcode", "b_perbox", "b_price", "b_disc", "b_expiry"];
 function fillBuyDetails() {
   const it = S?.items.find(x => x.id === $("b_item").value);
