@@ -567,7 +567,7 @@ function renderBuyGrid(force) {
   const cid = $("b_company").value;
   if (!force && cid === gridCo && S.items.length === gridCount) return;
   gridCo = cid; gridCount = S.items.length;
-  $("b_grid").innerHTML = buyItemsOf(cid).map(i => `<tr data-id="${i.id}"><td>${esc(i.name)}</td><td>${boxesOf(i)}</td><td><input type="number" min="0" class="b_gq" style="width:90px"></td><td><input type="number" min="0" class="b_gb" style="width:90px"></td><td><input type="number" step="0.01" class="b_gc" value="${costOf(i).toFixed(2)}" style="width:110px"></td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش أصناف للشركة دي. ضيف صنف جديد من تحت</td></tr>`;
+  $("b_grid").innerHTML = buyItemsOf(cid).map(i => `<tr data-id="${i.id}"><td>${esc(i.name)}<div class="muted">${esc(i.form)} | جمهور ${Number(i.price || 0).toFixed(2)} | خصم ${discOf(i)}%</div></td><td>${boxesOf(i)}</td><td><input type="number" min="0" class="b_gq" style="width:90px"></td><td><input type="number" min="0" class="b_gb" style="width:90px"></td><td><input type="number" step="0.01" class="b_gc" value="${costOf(i).toFixed(2)}" style="width:110px"></td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش أصناف للشركة دي. ضيف صنف جديد من تحت</td></tr>`;
 }
 function readBuyGrid() {
   const out = [];
@@ -605,7 +605,7 @@ function renderBuy() {
   renderBuyItems();
   renderBuyGrid();
   const newItem = $("b_item").value === "";
-  $("b_newbox").hidden = !newItem;
+  $("b_newbox").hidden = false;
   $("b_cart").innerHTML = buyCart.map((l, i) => `<tr><td>${esc(l.name)}${l.isNew ? ' <span class="tag near">جديد</span>' : ""}</td><td>${l.qty}</td><td>${l.bonus || 0}</td><td>${l.cost.toFixed(2)}</td><td>${l.total.toFixed(2)}</td><td><button class="sec del" onclick="window.__buyRm(${i})">حذف</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">الفاتورة فاضية</td></tr>`;
   const bt = buyTotals();
   $("b_total").textContent = bt.sub.toFixed(2);
@@ -615,11 +615,24 @@ function renderBuy() {
   $("b_hist").innerHTML = S.purchases.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).map(p => `<tr><td>${esc(p.supplierNo)}</td><td>${esc(p.date)}</td><td>${esc(coName(p.companyId))}</td><td>${p.lines.length}</td><td>${p.total.toFixed(2)}</td><td>${(p.paid ?? p.total).toFixed(2)}</td><td>${(p.remaining || 0).toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش فواتير شراء لسه</td></tr>`;
 }
 $("b_company").onchange = () => { renderBuyGrid(true); renderBuy(); };
-$("b_item").onchange = () => {
+const BUY_FIELDS = ["b_name", "b_form", "b_group", "b_barcode", "b_perbox", "b_price", "b_disc", "b_expiry"];
+function fillBuyDetails() {
   const it = S?.items.find(x => x.id === $("b_item").value);
-  if (it) $("b_cost").value = costOf(it).toFixed(2);
-  renderBuy();
-};
+  if (it) {
+    $("b_name").value = it.name; $("b_form").value = it.form || "أقراص"; $("b_group").value = it.group || "normal";
+    $("b_barcode").value = it.barcode || ""; $("b_perbox").value = it.perBox || 1; $("b_price").value = it.price || 0;
+    $("b_disc").value = discOf(it); $("b_expiry").value = it.expiry || "";
+    $("b_cost").value = costOf(it).toFixed(2);
+    BUY_FIELDS.forEach(f => $(f).disabled = true);
+  } else {
+    if ($("b_name").disabled) {
+      ["b_name", "b_barcode", "b_price", "b_disc", "b_expiry"].forEach(f => $(f).value = "");
+      $("b_form").value = "أقراص"; $("b_group").value = "normal"; $("b_perbox").value = "1";
+    }
+    BUY_FIELDS.forEach(f => $(f).disabled = false);
+  }
+}
+$("b_item").onchange = () => { fillBuyDetails(); renderBuy(); };
 window.__buyRm = i => { buyCart.splice(i, 1); renderBuy(); };
 $("b_date").value = todayStr();
 $("b_addline").onclick = () => {
