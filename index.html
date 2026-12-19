@@ -132,7 +132,7 @@
     <section id="t-buy">
       <div class="card wrap">
         <h3>أصناف الشركة: اكتب الكمية للأصناف اللي نازلة في الفاتورة</h3>
-        <table><thead><tr><th>الصنف</th><th>المخزن الحالي (علب)</th><th>الكمية (علب)</th><th>البونص (علب)</th><th>سعر الشراء للعلبة</th><th>الخصم %</th></tr></thead><tbody id="b_grid"></tbody></table>
+        <table><thead><tr><th>الصنف</th><th>المخزن الحالي (علب)</th><th>الكمية (علب)</th><th>البونص (علب)</th><th>سعر الجمهور للعلبة</th><th>سعر الشراء للعلبة</th><th>الخصم %</th></tr></thead><tbody id="b_grid"></tbody></table>
         <div class="row" style="margin-top:10px"><button class="act" id="b_grid_add">+ أضف الأصناف المكتوبة للفاتورة</button><span class="muted" id="b_grid_msg"></span></div>
       </div>
       <div class="card">
@@ -162,12 +162,12 @@
         <div class="row" style="margin-top:10px"><button class="sec" id="b_addline">+ إضافة للفاتورة</button></div>
       </div>
       <div class="card wrap">
-        <table><thead><tr><th>الصنف</th><th>العلب</th><th>البونص</th><th>سعر الشراء</th><th>الإجمالي</th><th></th></tr></thead><tbody id="b_cart"></tbody></table>
+        <table><thead><tr><th>الصنف</th><th>العلب</th><th>البونص</th><th>سعر الجمهور</th><th>الخصم %</th><th>سعر الشراء</th><th>الإجمالي</th><th></th></tr></thead><tbody id="b_cart"></tbody></table>
         <div style="margin-top:10px"><strong>إجمالي الفاتورة: <span id="b_total">0</span></strong></div>
         <div class="grid" style="margin-top:10px">
           <label>خصم الفاتورة من الشركة %<input id="b_inv_disc" type="number" min="0" max="100" step="0.01"></label>
         </div>
-        <p class="muted">قبل الخصم: <span id="b_sub">0.00</span> | خصم الفاتورة: <span id="b_damt">0.00</span> | الإجمالي بعد الخصم: <strong id="b_net">0.00</strong></p>
+        <p>قيمة الفاتورة بسعر الجمهور: <strong id="b_sub">0.00</strong> | <span class="muted">إجمالي الخصم:</span> <strong id="b_damt">0.00</strong> | <span class="muted">إجمالي قيمة الفاتورة (المطلوب منك):</span> <strong id="b_net">0.00</strong></p>
         <div class="row" style="margin-top:10px"><button class="act" id="b_save">حفظ فاتورة الشراء</button><span class="muted" id="b_msg"></span></div>
       </div>
       <div class="card wrap">

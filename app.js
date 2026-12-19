@@ -567,16 +567,15 @@ function renderBuyGrid(force) {
   const cid = $("b_company").value;
   if (!force && cid === gridCo && S.items.length === gridCount) return;
   gridCo = cid; gridCount = S.items.length;
-  $("b_grid").innerHTML = buyItemsOf(cid).map(i => `<tr data-id="${i.id}"><td>${esc(i.name)}<div class="muted">${esc(i.form)} | جمهور ${Number(i.price || 0).toFixed(2)} | خصم ${discOf(i)}%</div></td><td>${boxesOf(i)}</td><td><input type="number" min="0" class="b_gq" style="width:90px"></td><td><input type="number" min="0" class="b_gb" style="width:90px"></td><td><input type="number" step="0.01" class="b_gc" value="${costOf(i).toFixed(2)}" style="width:110px"></td><td><input type="number" min="0" max="100" step="0.01" class="b_gd" value="${discOf(i)}" style="width:80px"></td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش أصناف للشركة دي. ضيف صنف جديد من تحت</td></tr>`;
+  $("b_grid").innerHTML = buyItemsOf(cid).map(i => `<tr data-id="${i.id}"><td>${esc(i.name)}<div class="muted">${esc(i.form)} | جمهور ${Number(i.price || 0).toFixed(2)} | خصم ${discOf(i)}%</div></td><td>${boxesOf(i)}</td><td><input type="number" min="0" class="b_gq" style="width:90px"></td><td><input type="number" min="0" class="b_gb" style="width:90px"></td><td><input type="number" step="0.01" class="b_gp" value="${Number(i.price || 0)}" style="width:100px"></td><td><input type="number" step="0.01" class="b_gc" value="${costOf(i).toFixed(2)}" style="width:110px"></td><td><input type="number" min="0" max="100" step="0.01" class="b_gd" value="${discOf(i)}" style="width:80px"></td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش أصناف للشركة دي. ضيف صنف جديد من تحت</td></tr>`;
 }
 // تغيير الخصم في السطر بيحسب سعر الشراء تلقائي من سعر الجمهور
 $("b_grid").addEventListener("input", e => {
-  if (!e.target.classList.contains("b_gd")) return;
+  if (!e.target.classList.contains("b_gd") && !e.target.classList.contains("b_gp")) return;
   const tr = e.target.closest("tr[data-id]");
-  const it = S?.items.find(x => x.id === tr.dataset.id);
-  if (!it) return;
-  const d = Math.min(100, Math.max(0, Number(e.target.value) || 0));
-  tr.querySelector(".b_gc").value = ((Number(it.price) || 0) * (1 - d / 100)).toFixed(2);
+  const p = Math.max(0, Number(tr.querySelector(".b_gp").value) || 0);
+  const d = Math.min(100, Math.max(0, Number(tr.querySelector(".b_gd").value) || 0));
+  tr.querySelector(".b_gc").value = (p * (1 - d / 100)).toFixed(2);
 });
 $("b_grid_add").onclick = () => {
   const rows = readBuyGrid();
@@ -596,15 +595,18 @@ function readBuyGrid() {
     if (!it) return;
     const cost = Number(tr.querySelector(".b_gc").value);
     const c = Number.isFinite(cost) && tr.querySelector(".b_gc").value !== "" ? cost : costOf(it);
-    out.push({ itemId: it.id, name: it.name, qty, bonus, cost: c, total: qty * c, isNew: false, disc: Number(tr.querySelector(".b_gd").value) || 0 });
+    const price = Math.max(0, Number(tr.querySelector(".b_gp").value) || 0);
+    out.push({ itemId: it.id, name: it.name, qty, bonus, price, cost: c, total: qty * c, isNew: false, disc: Number(tr.querySelector(".b_gd").value) || 0 });
   });
   return out;
 }
 function buyTotals(list = buyCart) {
-  const sub = list.reduce((s, l) => s + l.total, 0);
+  const cost = list.reduce((s, l) => s + l.total, 0);
+  const retail = list.reduce((s, l) => s + l.qty * (Number(l.price) || 0), 0);
   const pct = Math.min(100, Math.max(0, Number($("b_inv_disc").value) || 0));
-  const discount = Math.round(sub * pct) / 100;
-  return { sub, pct, discount, total: sub - discount };
+  const invDisc = Math.round(cost * pct) / 100;
+  const total = cost - invDisc;
+  return { sub: retail, cost, pct, discount: retail - total, total };
 }
 $("b_inv_disc").addEventListener("input", () => renderBuy());
 const buyItemsOf = cid => S.items.filter(i => i.companyId === cid);
@@ -623,7 +625,7 @@ function renderBuy() {
   renderBuyGrid();
   const newItem = $("b_item").value === "";
   $("b_newbox").hidden = false;
-  $("b_cart").innerHTML = buyCart.map((l, i) => `<tr><td>${esc(l.name)}${l.isNew ? ' <span class="tag near">جديد</span>' : ""}</td><td>${l.qty}</td><td>${l.bonus || 0}</td><td>${l.cost.toFixed(2)}</td><td>${l.total.toFixed(2)}</td><td><button class="sec del" onclick="window.__buyRm(${i})">حذف</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">الفاتورة فاضية</td></tr>`;
+  $("b_cart").innerHTML = buyCart.map((l, i) => `<tr><td>${esc(l.name)}${l.isNew ? ' <span class="tag near">جديد</span>' : ""}</td><td>${l.qty}</td><td>${l.bonus || 0}</td><td>${Number(l.price || 0).toFixed(2)}</td><td>${Number(l.disc || 0)}%</td><td>${l.cost.toFixed(2)}</td><td>${l.total.toFixed(2)}</td><td><button class="sec del" onclick="window.__buyRm(${i})">حذف</button></td></tr>`).join("") || `<tr><td colspan="8" class="muted">الفاتورة فاضية</td></tr>`;
   const bt = buyTotals();
   $("b_total").textContent = bt.sub.toFixed(2);
   $("b_sub").textContent = bt.sub.toFixed(2);
@@ -662,7 +664,7 @@ $("b_addline").onclick = () => {
   const itemId = $("b_item").value;
   if (itemId) {
     const it = S.items.find(x => x.id === itemId);
-    buyCart.push({ itemId, name: it.name, qty, bonus, cost: cost || costOf(it), total: qty * (cost || costOf(it)), isNew: false });
+    buyCart.push({ itemId, name: it.name, qty, bonus, price: Number(it.price) || 0, disc: discOf(it), cost: cost || costOf(it), total: qty * (cost || costOf(it)), isNew: false });
   } else {
     const name = $("b_name").value.trim();
     if (!name) return msg("اكتب اسم الصنف الجديد");
@@ -674,7 +676,7 @@ $("b_addline").onclick = () => {
       boxes: 0, expiry: $("b_expiry").value
     };
     const c2 = cost || costOf(rec);
-    buyCart.push({ itemId: null, rec, name, qty, bonus, cost: c2, total: qty * c2, isNew: true });
+    buyCart.push({ itemId: null, rec, name, qty, bonus, price: rec.price, disc: rec.disc === "" ? 0 : rec.disc, cost: c2, total: qty * c2, isNew: true });
     ["b_name", "b_barcode", "b_price", "b_disc", "b_expiry"].forEach(i => $(i).value = "");
   }
   $("b_qty").value = ""; $("b_cost").value = ""; $("b_bonus").value = "";
@@ -702,9 +704,12 @@ $("b_save").onclick = async () => {
         batch.set(ref, { ...l.rec, boxes: l.qty + (l.bonus || 0) });
         itemId = ref.id;
       } else {
-        batch.update(doc(db, "pharmacies", S.pid, "items", itemId), { boxes: increment(l.qty + (l.bonus || 0)) });
+        const upd = { boxes: increment(l.qty + (l.bonus || 0)) };
+        const cur = S.items.find(x => x.id === itemId);
+        if (cur && l.price !== undefined && Number(l.price) !== Number(cur.price)) upd.price = Number(l.price) || 0;
+        batch.update(doc(db, "pharmacies", S.pid, "items", itemId), upd);
       }
-      lines.push({ itemId, name: l.name, qty: l.qty, bonus: l.bonus || 0, cost: l.cost, total: l.total });
+      lines.push({ itemId, name: l.name, qty: l.qty, bonus: l.bonus || 0, price: Number(l.price) || 0, disc: Number(l.disc) || 0, cost: l.cost, total: l.total });
     });
     const bt = buyTotals(cartAll);
     const total = bt.total;
