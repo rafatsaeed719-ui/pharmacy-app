@@ -103,7 +103,7 @@
         <div class="row" style="justify-content:space-between"><h3 id="co_prof_title"></h3><button class="sec" id="co_prof_close">إغلاق</button></div>
         <div id="co_prof_info"></div>
         <h3 style="margin-top:14px">الأصناف</h3>
-        <div class="wrap"><table><thead><tr><th>الصنف</th><th>الشكل</th><th>المجموعة</th><th>الباركود</th><th>السعر</th><th>المخزن (علب)</th><th>الصلاحية</th></tr></thead><tbody id="co_prof_items"></tbody></table></div>
+        <div class="wrap"><table><thead><tr><th>الصنف</th><th>الشكل</th><th>المجموعة</th><th>الباركود</th><th>سعر الجمهور</th><th>الخصم %</th><th>التكلفة</th><th>الكسب للعلبة</th><th>المخزن (علب)</th><th>الكسب المتوقع من المخزن</th><th>الصلاحية</th></tr></thead><tbody id="co_prof_items"></tbody></table></div>
         <div class="row" style="justify-content:space-between;margin-top:14px"><h3>فواتير الشراء من الشركة (المديونية)</h3><button class="act" id="co_prof_debt">+ فاتورة مديونية</button></div>
         <div class="wrap"><table><thead><tr><th>رقم فاتورة الشركة</th><th>التاريخ</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th></tr></thead><tbody id="co_prof_buy"></tbody></table></div>
         <h3 style="margin-top:14px">الفواتير على أصناف الشركة</h3>
@@ -117,6 +117,7 @@
           <label>رقم المندوب<input id="c_phone"></label>
           <label>رقم الموزع<input id="c_dist"></label>
           <label>ملاحظات<input id="c_notes"></label>
+          <label>الخصم الافتراضي من الشركة %<input id="c_disc" type="number" min="0" max="100" step="0.01"></label>
         </div>
         <input id="c_edit" type="hidden">
         <p class="muted" id="c_hint"></p>
@@ -144,6 +145,7 @@
           <label>الباركود (اختياري)<input id="b_barcode"></label>
           <label>شرايط في العلبة<input id="b_perbox" type="number" min="1" value="1"></label>
           <label>سعر الجمهور للعلبة<input id="b_price" type="number" step="0.01"></label>
+          <label>الخصم من الشركة %<input id="b_disc" type="number" min="0" max="100" step="0.01"></label>
           <label>الصلاحية<input id="b_expiry" type="date"></label>
         </div>
         <div class="grid" style="margin-top:10px">
@@ -178,7 +180,8 @@
           <label>اسم الدكتور<input id="i_doctor"></label>
           <label>الباركود<input id="i_barcode" placeholder="يتولد تلقائي لو فاضي"></label>
           <label>شرايط في العلبة<input id="i_perbox" type="number" min="1" value="1"></label>
-          <label>سعر العلبة<input id="i_price" type="number" min="0" step="0.01"></label>
+          <label>سعر الجمهور للعلبة<input id="i_price" type="number" min="0" step="0.01"></label>
+          <label>الخصم من الشركة % (سيبه فاضي = خصم الشركة)<input id="i_disc" type="number" min="0" max="100" step="0.01"></label>
           <label>الكمية (علب)<input id="i_boxes" type="number" min="0" value="0"></label>
           <label>تاريخ الصلاحية<input id="i_expiry" type="date"></label>
         </div>
@@ -189,7 +192,7 @@
         <div class="row"><input id="i_search" placeholder="بحث بالاسم أو الباركود" style="flex:1"><select id="i_filter"><option value="">كل المجموعات</option><option value="normal">عادي</option><option value="otc">أوتوسي</option><option value="doctor">دكتور</option></select></div>
       </div>
       <div class="card wrap">
-        <table><thead><tr><th>الصنف</th><th>الشركة</th><th>الشكل</th><th>المجموعة</th><th>الباركود</th><th>شرايط/علبة</th><th>السعر</th><th>الكمية</th><th>الصلاحية</th><th></th></tr></thead><tbody id="it_body"></tbody></table>
+        <table><thead><tr><th>الصنف</th><th>الشركة</th><th>الشكل</th><th>المجموعة</th><th>الباركود</th><th>شرايط/علبة</th><th>سعر الجمهور</th><th>الخصم %</th><th>التكلفة</th><th>الكسب للعلبة</th><th>الكمية</th><th>الصلاحية</th><th></th></tr></thead><tbody id="it_body"></tbody></table>
       </div>
     </section>
 

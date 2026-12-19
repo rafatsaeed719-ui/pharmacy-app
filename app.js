@@ -23,6 +23,10 @@ const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(
 const daysLeft = e => e ? Math.round((new Date(e) - new Date(todayStr())) / 86400000) : null;
 const isExpired = it => !!it.expiry && daysLeft(it.expiry) < 0;
 const boxesOf = it => Number(it.boxes) || 0;
+const compOf = id => (S?.companies || []).find(c => c.id === id);
+const discOf = it => (it.disc === "" || it.disc == null) ? Number(compOf(it.companyId)?.disc || 0) : Number(it.disc) || 0;
+const costOf = it => (Number(it.price) || 0) * (1 - discOf(it) / 100);
+const gainOf = it => (Number(it.price) || 0) - costOf(it);
 const GROUPS = { normal: "عادي", otc: "أوتوسي (OTC)", doctor: "أصناف دكتور" };
 const emailOf = code => `${code.trim().toLowerCase()}@pharmacy.app`;
 const unitPrice = (it, u) => u === "شريط" ? (Number(it.price) || 0) / (it.perBox || 1) : (Number(it.price) || 0);
@@ -169,11 +173,11 @@ function showTab(id) {
 $("nav").hidden = true;
 
 // ---------- الشركات ----------
-function clearCo() { ["c_name", "c_rep", "c_phone", "c_dist", "c_notes", "c_edit"].forEach(i => $(i).value = ""); $("c_hint").textContent = ""; }
+function clearCo() { ["c_name", "c_rep", "c_phone", "c_dist", "c_notes", "c_disc", "c_edit"].forEach(i => $(i).value = ""); $("c_hint").textContent = ""; }
 $("c_save").onclick = async () => {
   if (!S) { $("c_hint").textContent = "الصيدلية لسه مش متحملة، استنى ثانية وجرب تاني"; return; }
   const name = $("c_name").value.trim(); if (!name) { $("c_hint").textContent = "اكتب اسم الشركة الأول"; return; }
-  const rec = { name, rep: $("c_rep").value.trim(), phone: $("c_phone").value.trim(), dist: $("c_dist").value.trim(), notes: $("c_notes").value.trim() };
+  const rec = { name, rep: $("c_rep").value.trim(), phone: $("c_phone").value.trim(), dist: $("c_dist").value.trim(), notes: $("c_notes").value.trim(), disc: Math.min(100, Math.max(0, Number($("c_disc").value) || 0)) };
   const ed = $("c_edit").value;
   $("c_hint").textContent = "جاري الحفظ...";
   try {
@@ -192,15 +196,24 @@ $("co_chart_btn").onclick = () => { $("co_chart_wrap").hidden = !$("co_chart_wra
 window.__ed = (kind, id) => {
   if (kind === "co") {
     const c = S.companies.find(x => x.id === id);
-    $("c_name").value = c.name; $("c_rep").value = c.rep || ""; $("c_phone").value = c.phone || ""; $("c_dist").value = c.dist || ""; $("c_notes").value = c.notes || "";
+    $("c_name").value = c.name; $("c_rep").value = c.rep || ""; $("c_phone").value = c.phone || ""; $("c_dist").value = c.dist || ""; $("c_notes").value = c.notes || ""; $("c_disc").value = c.disc || "";
     $("c_edit").value = id; $("c_hint").textContent = "تعديل الشركة كود " + c.code;
   } else {
     const i = S.items.find(x => x.id === id);
     $("i_name").value = i.name; $("i_company").value = i.companyId; $("i_form").value = i.form; $("i_group").value = i.group;
     $("i_doctor").value = i.doctor || ""; $("i_barcode").value = i.barcode; $("i_perbox").value = i.perBox; $("i_price").value = i.price;
-    $("i_boxes").value = i.boxes; $("i_expiry").value = i.expiry || ""; $("i_edit").value = id;
+    $("i_boxes").value = i.boxes; $("i_expiry").value = i.expiry || ""; $("i_disc").value = i.disc ?? ""; $("i_edit").value = id;
     window.scrollTo(0, 0);
   }
+};
+window.__qty = async id => {
+  const it = S?.items.find(x => x.id === id);
+  if (!it) return;
+  const v = window.prompt(`الكمية الحالية من ${it.name} (علب): ${boxesOf(it)}\nاكتب الكمية الجديدة`, String(boxesOf(it)));
+  if (v === null || v.trim() === "") return;
+  const n = Math.max(0, Number(v) || 0);
+  try { await updateDoc(doc(db, "pharmacies", S.pid, "items", id), { boxes: n }); }
+  catch (e) { console.error(e); window.alert("الكمية ما اتحفظتش: " + (e.code || e.message)); }
 };
 window.__addItemTo = id => {
   showTab("t-it");
@@ -278,13 +291,15 @@ function renderProfile() {
       <div><span class="muted">قيمة المخزن:</span> ${stockVal.toFixed(2)}</div>
       <div><span class="muted">إجمالي المبيعات من أصنافها:</span> ${sold.toFixed(2)}</div>
       <div><strong>مديونية عليا للشركة:</strong> ${owed.toFixed(2)}</div>
+      <div><span class="muted">الخصم الافتراضي من الشركة:</span> ${Number(c.disc || 0)}%</div>
+      <div><strong>الكسب المتوقع من مخزن الشركة:</strong> ${its.reduce((s, i) => s + gainOf(i) * boxesOf(i), 0).toFixed(2)}</div>
     </div>`;
-  $("co_prof_items").innerHTML = its.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.form)}</td><td>${esc(i.group)}${i.doctor ? " - " + esc(i.doctor) : ""}</td><td>${esc(i.barcode)}</td><td>${Number(i.price || 0).toFixed(2)}</td><td>${boxesOf(i)}</td><td>${esc(i.expiry) || "-"}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">مفيش أصناف للشركة دي لسه</td></tr>`;
+  $("co_prof_items").innerHTML = its.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.form)}</td><td>${esc(i.group)}${i.doctor ? " - " + esc(i.doctor) : ""}</td><td>${esc(i.barcode)}</td><td>${Number(i.price || 0).toFixed(2)}</td><td>${discOf(i)}%</td><td>${costOf(i).toFixed(2)}</td><td>${gainOf(i).toFixed(2)}</td><td>${boxesOf(i)}</td><td>${(gainOf(i) * boxesOf(i)).toFixed(2)}</td><td>${esc(i.expiry) || "-"}</td></tr>`).join("") || `<tr><td colspan="11" class="muted">مفيش أصناف للشركة دي لسه</td></tr>`;
   $("co_prof_inv").innerHTML = lines.map(({ inv, l }) => `<tr><td>${inv.no}</td><td>${esc(inv.date)}</td><td>${esc(inv.customer || "-")}</td><td>${esc(l.name)}</td><td>${l.qty} ${l.unit}</td><td>${l.total.toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">مفيش فواتير على أصناف الشركة دي</td></tr>`;
 }
 
 // ---------- الأصناف ----------
-function clearIt() { ["i_name", "i_doctor", "i_barcode", "i_price", "i_expiry", "i_edit"].forEach(i => $(i).value = ""); $("i_perbox").value = "1"; $("i_boxes").value = "0"; $("i_group").value = "normal"; $("i_form").value = "أقراص"; }
+function clearIt() { ["i_name", "i_doctor", "i_barcode", "i_price", "i_expiry", "i_disc", "i_edit"].forEach(i => $(i).value = ""); $("i_perbox").value = "1"; $("i_boxes").value = "0"; $("i_group").value = "normal"; $("i_form").value = "أقراص"; }
 $("i_save").onclick = () => {
   if (!S) return;
   const name = $("i_name").value.trim(); const companyId = $("i_company").value;
@@ -297,7 +312,8 @@ $("i_save").onclick = () => {
     perBox: Math.max(1, Number($("i_perbox").value) || 1),
     price: Number($("i_price").value) || 0,
     boxes: Math.max(0, Number($("i_boxes").value) || 0),
-    expiry: $("i_expiry").value
+    expiry: $("i_expiry").value,
+    disc: $("i_disc").value === "" ? "" : Math.min(100, Math.max(0, Number($("i_disc").value) || 0))
   };
   const ed = $("i_edit").value;
   if (ed) updateDoc(doc(db, "pharmacies", S.pid, "items", ed), rec).catch(console.error);
@@ -318,7 +334,7 @@ function renderIt() {
   if (!S) return;
   const q = $("i_search").value.trim().toLowerCase(), f = $("i_filter").value;
   const list = S.items.filter(i => (!f || i.group === f) && (!q || i.name.toLowerCase().includes(q) || String(i.barcode).includes(q)));
-  $("it_body").innerHTML = list.map(i => `<tr><td>${esc(i.name)}${i.doctor ? `<div class="muted">د. ${esc(i.doctor)}</div>` : ""}</td><td>${esc(coName(i.companyId))}</td><td>${esc(i.form)}</td><td>${GROUPS[i.group] || ""}</td><td>${esc(i.barcode)}</td><td>${i.perBox}</td><td>${(Number(i.price) || 0).toFixed(2)}</td><td>${boxesOf(i)}</td><td>${expTag(i)}</td><td class="row"><button class="sec" onclick="window.__ed('it','${i.id}')">تعديل</button><button class="sec del" onclick="window.__del('it','${i.id}',this)">حذف</button></td></tr>`).join("") || `<tr><td colspan="10" class="muted">مفيش أصناف</td></tr>`;
+  $("it_body").innerHTML = list.map(i => `<tr><td>${esc(i.name)}${i.doctor ? `<div class="muted">د. ${esc(i.doctor)}</div>` : ""}</td><td>${esc(coName(i.companyId))}</td><td>${esc(i.form)}</td><td>${GROUPS[i.group] || ""}</td><td>${esc(i.barcode)}</td><td>${i.perBox}</td><td>${(Number(i.price) || 0).toFixed(2)}</td><td>${discOf(i)}%</td><td>${costOf(i).toFixed(2)}</td><td>${gainOf(i).toFixed(2)}</td><td>${boxesOf(i)}</td><td>${expTag(i)}</td><td class="row"><button class="sec" onclick="window.__qty('${i.id}')">الكمية</button><button class="sec" onclick="window.__ed('it','${i.id}')">تعديل</button><button class="sec del" onclick="window.__del('it','${i.id}',this)">حذف</button></td></tr>`).join("") || `<tr><td colspan="13" class="muted">مفيش أصناف</td></tr>`;
   const cur = $("i_company").value;
   $("i_company").innerHTML = S.companies.map(c => `<option value="${c.id}">${esc(c.code)} - ${esc(c.name)}</option>`).join("") || `<option value="">أضف شركة الأول</option>`;
   if (cur) $("i_company").value = cur;
@@ -546,7 +562,11 @@ function renderBuy() {
   $("b_hist").innerHTML = S.purchases.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).map(p => `<tr><td>${esc(p.supplierNo)}</td><td>${esc(p.date)}</td><td>${esc(coName(p.companyId))}</td><td>${p.lines.length}</td><td>${p.total.toFixed(2)}</td><td>${(p.paid ?? p.total).toFixed(2)}</td><td>${(p.remaining || 0).toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش فواتير شراء لسه</td></tr>`;
 }
 $("b_company").onchange = () => { renderBuy(); };
-$("b_item").onchange = () => renderBuy();
+$("b_item").onchange = () => {
+  const it = S?.items.find(x => x.id === $("b_item").value);
+  if (it) $("b_cost").value = costOf(it).toFixed(2);
+  renderBuy();
+};
 window.__buyRm = i => { buyCart.splice(i, 1); renderBuy(); };
 $("b_date").value = todayStr();
 $("b_addline").onclick = () => {
@@ -558,7 +578,7 @@ $("b_addline").onclick = () => {
   const itemId = $("b_item").value;
   if (itemId) {
     const it = S.items.find(x => x.id === itemId);
-    buyCart.push({ itemId, name: it.name, qty, cost, total: qty * cost, isNew: false });
+    buyCart.push({ itemId, name: it.name, qty, cost: cost || costOf(it), total: qty * (cost || costOf(it)), isNew: false });
   } else {
     const name = $("b_name").value.trim();
     if (!name) return msg("اكتب اسم الصنف الجديد");
@@ -566,10 +586,12 @@ $("b_addline").onclick = () => {
       name, companyId: $("b_company").value, form: $("b_form").value, group: $("b_group").value,
       doctor: "", barcode: $("b_barcode").value.trim() || ("6" + String(Date.now()).slice(-11)),
       perBox: Math.max(1, Number($("b_perbox").value) || 1), price: Number($("b_price").value) || 0,
+      disc: $("b_disc").value === "" ? "" : Number($("b_disc").value) || 0,
       boxes: 0, expiry: $("b_expiry").value
     };
-    buyCart.push({ itemId: null, rec, name, qty, cost, total: qty * cost, isNew: true });
-    ["b_name", "b_barcode", "b_price", "b_expiry"].forEach(i => $(i).value = "");
+    const c2 = cost || costOf(rec);
+    buyCart.push({ itemId: null, rec, name, qty, cost: c2, total: qty * c2, isNew: true });
+    ["b_name", "b_barcode", "b_price", "b_disc", "b_expiry"].forEach(i => $(i).value = "");
   }
   $("b_qty").value = ""; $("b_cost").value = "";
   msg("");
