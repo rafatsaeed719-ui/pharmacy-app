@@ -169,14 +169,21 @@ $("nav").hidden = true;
 
 // ---------- الشركات ----------
 function clearCo() { ["c_name", "c_rep", "c_phone", "c_dist", "c_notes", "c_edit"].forEach(i => $(i).value = ""); $("c_hint").textContent = ""; }
-$("c_save").onclick = () => {
-  if (!S) return;
+$("c_save").onclick = async () => {
+  if (!S) { $("c_hint").textContent = "الصيدلية لسه مش متحملة، استنى ثانية وجرب تاني"; return; }
   const name = $("c_name").value.trim(); if (!name) { $("c_hint").textContent = "اكتب اسم الشركة الأول"; return; }
   const rec = { name, rep: $("c_rep").value.trim(), phone: $("c_phone").value.trim(), dist: $("c_dist").value.trim(), notes: $("c_notes").value.trim() };
   const ed = $("c_edit").value;
-  if (ed) updateDoc(doc(db, "pharmacies", S.pid, "companies", ed), rec).catch(console.error);
-  else addDoc(collection(db, "pharmacies", S.pid, "companies"), { ...rec, code: "C" + String(Date.now()).slice(-6) }).catch(console.error);
-  clearCo();
+  $("c_hint").textContent = "جاري الحفظ...";
+  try {
+    if (ed) await updateDoc(doc(db, "pharmacies", S.pid, "companies", ed), rec);
+    else await addDoc(collection(db, "pharmacies", S.pid, "companies"), { ...rec, code: "C" + String(Date.now()).slice(-6) });
+    clearCo();
+    $("c_hint").textContent = "تم الحفظ";
+  } catch (e) {
+    console.error(e);
+    $("c_hint").textContent = "الشركة ما اتحفظتش: " + (e.code || e.message);
+  }
 };
 $("c_clear").onclick = clearCo;
 window.__ed = (kind, id) => {
@@ -191,6 +198,11 @@ window.__ed = (kind, id) => {
     $("i_boxes").value = i.boxes; $("i_expiry").value = i.expiry || ""; $("i_edit").value = id;
     window.scrollTo(0, 0);
   }
+};
+window.__addItemTo = id => {
+  showTab("t-it");
+  $("i_company").value = id;
+  $("i_name").focus();
 };
 window.__del = (kind, id, btn) => {
   if (btn.dataset.armed !== "1") { btn.dataset.armed = "1"; btn.textContent = "تأكيد"; return; }
@@ -208,7 +220,7 @@ function renderCo() {
     const its = S.items.filter(i => i.companyId === c.id);
     const boxes = its.reduce((s, i) => s + boxesOf(i), 0);
     const val = its.reduce((s, i) => s + boxesOf(i) * (Number(i.price) || 0), 0);
-    return `<tr><td><span class="tag">${esc(c.code)}</span></td><td>${esc(c.name)}</td><td>${esc(c.rep)}</td><td>${esc(c.phone)}</td><td>${its.length}</td><td>${boxes}</td><td>${val.toFixed(2)}</td><td class="row"><button class="sec" onclick="window.__ed('co','${c.id}')">تعديل</button><button class="sec del" onclick="window.__del('co','${c.id}',this)">حذف</button></td></tr>`;
+    return `<tr><td><span class="tag">${esc(c.code)}</span></td><td>${esc(c.name)}</td><td>${esc(c.rep)}</td><td>${esc(c.phone)}</td><td>${its.length}</td><td>${boxes}</td><td>${val.toFixed(2)}</td><td class="row"><button class="sec" onclick="window.__addItemTo('${c.id}')">+ صنف</button><button class="sec" onclick="window.__ed('co','${c.id}')">تعديل</button><button class="sec del" onclick="window.__del('co','${c.id}',this)">حذف</button></td></tr>`;
   }).join("") || `<tr><td colspan="8" class="muted">مفيش شركات</td></tr>`;
 }
 
