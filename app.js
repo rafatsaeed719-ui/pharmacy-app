@@ -42,10 +42,12 @@ const itemById = id => S?.items.find(i => i.id === id);
 
 // ---------- تسجيل الدخول ----------
 $("l_btn").onclick = async () => {
-  const code = $("l_code").value.trim(), pass = $("l_pass").value;
-  if (!code || !pass) { $("l_msg").textContent = "اكتب الكود وكلمة السر"; return; }
+  const idIn = $("l_code").value.trim(), pass = $("l_pass").value;
+  if (!idIn || !pass) { $("l_msg").textContent = "اكتب الإيميل (أو الكود) وكلمة السر"; return; }
   $("l_msg").textContent = "جاري الدخول...";
-  try { await signInWithEmailAndPassword(auth, emailOf(code), pass); }
+  // لو كتب إيميل يستخدمه كما هو، ولو كتب كود يحوّله لإيميل داخلي
+  const email = idIn.includes("@") ? idIn : emailOf(idIn);
+  try { await signInWithEmailAndPassword(auth, email, pass); }
   catch (e) { $("l_msg").textContent = "الكود أو كلمة السر غلط"; }
 };
 $("l_pass").onkeydown = e => { if (e.key === "Enter") $("l_btn").click(); };
@@ -353,17 +355,19 @@ function renderPharm() {
 }
 window.__open = pid => { selectPharm(pid); showTab("t-home"); };
 $("np_add").onclick = async () => {
-  const code = $("np_code").value.trim().toLowerCase(), name = $("np_name").value.trim(), pass = $("np_pass").value;
-  if (!/^[a-z0-9]{3,}$/.test(code) || pass.length < 6 || !name) {
-    $("np_msg").textContent = "الكود حروف/أرقام إنجليزي (3 على الأقل)، وكلمة السر 6 حروف على الأقل، والاسم مطلوب"; return;
+  const email = $("np_email").value.trim().toLowerCase(), name = $("np_name").value.trim(), pass = $("np_pass").value;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || pass.length < 6 || !name) {
+    $("np_msg").textContent = "اكتب إيميل صحيح، وكلمة سر 6 حروف على الأقل، واسم الصيدلية"; return;
   }
+  // كود داخلي للصيدلية (ID للمستند) مش هيظهر للمستخدم
+  const pid = "p" + Date.now().toString(36);
   try {
-    const cred = await createUserWithEmailAndPassword(secAuth, emailOf(code), pass);
+    const cred = await createUserWithEmailAndPassword(secAuth, email, pass);
     await signOut(secAuth);
-    await setDoc(doc(db, "users", cred.user.uid), { role: "pharmacy", pid: code });
-    await setDoc(doc(db, "pharmacies", code), { name, phone: $("np_phone").value.trim(), addr: $("np_addr").value.trim(), createdAt: Date.now() });
-    $("np_msg").textContent = "تمت إضافة الصيدلية";
-    ["np_code", "np_name", "np_pass", "np_phone", "np_addr"].forEach(i => $(i).value = "");
+    await setDoc(doc(db, "users", cred.user.uid), { role: "pharmacy", pid, email });
+    await setDoc(doc(db, "pharmacies", pid), { name, email, phone: $("np_phone").value.trim(), addr: $("np_addr").value.trim(), createdAt: Date.now() });
+    $("np_msg").textContent = "تمت إضافة الصيدلية، تقدر تدخل بالإيميل وكلمة السر";
+    ["np_email", "np_name", "np_pass", "np_phone", "np_addr"].forEach(i => $(i).value = "");
     await loadPharms();
   } catch (e) { $("np_msg").textContent = "حصل خطأ: " + (e.code || e.message); }
 };
