@@ -5,7 +5,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, writeBatch
+  collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, writeBatch, arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ---------- Firebase ----------
@@ -76,6 +76,12 @@ onAuthStateChanged(auth, async user => {
     $("tile_pharm").hidden = false;
     await loadPharms();
     selectPharm(me.pid || pharms[0]?.id);
+  } else if (!me.parent) {
+    // مدير صيدلية: صيدليته الجذر وتحتها فروعه
+    $("owner_bar").hidden = false;
+    $("tile_branch").hidden = false;
+    await loadPharms();
+    selectPharm(me.pid);
   } else {
     selectPharm(me.pid);
   }
@@ -104,15 +110,28 @@ function selectPharm(pid) {
 $("pharm_sel").onchange = e => selectPharm(e.target.value);
 
 async function loadPharms() {
-  const snap = await getDocs(collection(db, "pharmacies"));
-  pharms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  if (me.role === "owner") {
+    const snap = await getDocs(collection(db, "pharmacies"));
+    pharms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } else {
+    // المدير: صيدليته + الفروع اللي في قايمة branches
+    const root = await getDoc(doc(db, "pharmacies", me.pid));
+    const ids = [me.pid, ...((root.data() || {}).branches || [])];
+    pharms = [];
+    for (const id of ids) {
+      const d = await getDoc(doc(db, "pharmacies", id));
+      if (d.exists()) pharms.push({ id: d.id, ...d.data() });
+    }
+  }
   $("pharm_sel").innerHTML = pharms.map(p => `<option value="${esc(p.id)}">${esc(p.name || p.id)}</option>`).join("");
   renderPharm();
+  renderBranches();
 }
 
 // ---------- الواجهة والتنقل ----------
 const ICN = {
   "t-home": ["#67e8f9", "#0e7490", '<path d="M12 24 L24 13 L36 24 V36 H12Z" fill="#fff"/><rect x="21" y="28" width="6" height="8" fill="#0e7490"/>'],
+  "t-branch": ["#fdba74", "#c2410c", '<path d="M24 14 V34 M24 24 L14 18 M24 24 L34 18" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none"/><circle cx="24" cy="12" r="4" fill="#fff"/><circle cx="13" cy="20" r="3.5" fill="#fff"/><circle cx="35" cy="20" r="3.5" fill="#fff"/><circle cx="24" cy="36" r="4" fill="#fff"/>'],
   "t-pharm": ["#a5b4fc", "#4338ca", '<path d="M14 36 V16 L24 11 L34 16 V36Z" fill="#fff"/><rect x="20" y="26" width="8" height="10" fill="#4338ca"/><rect x="18" y="19" width="12" height="3" fill="#4338ca"/>'],
   "t-co": ["#2dd4bf", "#0f766e", '<rect x="13" y="11" width="22" height="27" rx="2" fill="#fff"/><rect x="17" y="15" width="4" height="4" fill="#0f766e"/><rect x="27" y="15" width="4" height="4" fill="#0f766e"/><rect x="17" y="22" width="4" height="4" fill="#0f766e"/><rect x="27" y="22" width="4" height="4" fill="#0f766e"/><rect x="21" y="30" width="6" height="8" fill="#0f766e"/>'],
   "t-it": ["#93c5fd", "#2563eb", '<g transform="rotate(-45 24 24)"><rect x="10" y="18" width="28" height="12" rx="6" fill="#fff"/><rect x="24" y="18" width="14" height="12" rx="6" fill="#bfdbfe"/></g>'],
@@ -130,11 +149,11 @@ function svgFor(k) {
   return `<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient><linearGradient id="${id}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect x="2" y="2" width="44" height="44" rx="12" fill="url(#${id})"/><rect x="2" y="2" width="44" height="22" rx="12" fill="url(#${id}h)"/>${g}</svg>`;
 }
 const TILES = [
-  ["t-pharm", "صيدلياتي"], ["t-co", "الشركات"], ["t-it", "الأصناف"], ["t-st", "المخزن والصلاحية"],
+  ["t-pharm", "صيدلياتي"], ["t-branch", "فروعي"], ["t-co", "الشركات"], ["t-it", "الأصناف"], ["t-st", "المخزن والصلاحية"],
   ["t-inv", "فاتورة بيع"], ["t-hist", "الفواتير"], ["t-otc", "أوتوسي (OTC)"], ["t-exp", "الإكسبير"],
   ["t-lb", "ملصق باركود"], ["t-set", "بيانات الصيدلية"]
 ];
-$("home_grid").innerHTML = TILES.map(([k, l]) => `<button class="tile" id="tile_${k.slice(2)}" data-go="${k}" ${k === "t-pharm" ? "hidden" : ""}>${svgFor(k)}<span>${l}</span></button>`).join("");
+$("home_grid").innerHTML = TILES.map(([k, l]) => `<button class="tile" id="tile_${k.slice(2)}" data-go="${k}" ${k === "t-pharm" || k === "t-branch" ? "hidden" : ""}>${svgFor(k)}<span>${l}</span></button>`).join("");
 document.querySelectorAll(".tile").forEach(t => t.onclick = () => showTab(t.dataset.go));
 // الزرار الرئيسي للرجوع
 $("nav").innerHTML = `<button class="on" data-t="t-home">${svgFor("t-home")}الرئيسية</button>`;
@@ -345,6 +364,8 @@ $("l_item").onchange = renderLabel; $("l_w").oninput = renderLabel;
 function renderSet() {
   if (!S || document.activeElement?.closest("#t-set")) return;
   $("p_name").value = S.pharmacy.name || ""; $("p_phone").value = S.pharmacy.phone || ""; $("p_addr").value = S.pharmacy.addr || "";
+  $("p_logo_prev").hidden = !S.pharmacy.logo;
+  if (S.pharmacy.logo) $("p_logo_prev").src = S.pharmacy.logo;
 }
 $("p_save").onclick = async () => {
   if (!S) return;
@@ -424,11 +445,75 @@ function drawHome() {
 
 // ---------- رسم كل حاجة ----------
 function renderAll() {
+  renderHeader();
   if (!S) { if (me?.role === "owner") renderPharm(); return; }
   renderCo(); renderIt(); renderSt(); renderInvSel(); renderCart(); renderHist();
   renderOtc(); renderExp(); renderLabel(); renderSet(); renderPharm();
   drawCharts(); drawHome();
 }
+
+// ---------- الهيدر: اسم الصيدلية واللوجو ----------
+function renderHeader() {
+  const p = S?.pharmacy || {};
+  $("hd_name").textContent = S ? (p.name || "") : "";
+  $("hd_logo").hidden = !p.logo;
+  if (p.logo) $("hd_logo").src = p.logo;
+  $("who").textContent = me?.role === "owner" && !S ? "المالك" : "";
+}
+
+// ---------- اللوجو ----------
+function resizeImage(file, max) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL("image/jpeg", 0.8));
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+$("p_logo").onchange = async e => {
+  const f = e.target.files[0];
+  if (!f || !S) return;
+  $("p_logo_msg").textContent = "جاري التجهيز...";
+  try {
+    const dataUrl = await resizeImage(f, 160);
+    await updateDoc(doc(db, "pharmacies", S.pid), { logo: dataUrl });
+    $("p_logo_msg").textContent = "تم حفظ اللوجو";
+  } catch (err) { $("p_logo_msg").textContent = "الصورة ما اتحفظتش"; }
+};
+$("p_logo_rm").onclick = () => { if (S) updateDoc(doc(db, "pharmacies", S.pid), { logo: "" }).catch(console.error); };
+
+// ---------- الفروع (للمدير) ----------
+function renderBranches() {
+  if (!me || me.role !== "pharmacy" || me.parent) return;
+  $("br_body").innerHTML = pharms.filter(p => p.id !== me.pid).map(p =>
+    `<tr><td>${esc(p.name)}</td><td>${esc(p.email)}</td><td>${esc(p.phone)}</td><td><button class="sec" onclick="window.__open('${esc(p.id)}')">فتح</button></td></tr>`
+  ).join("") || `<tr><td colspan="4" class="muted">مفيش فروع لسه</td></tr>`;
+}
+$("br_add").onclick = async () => {
+  if (!me || me.role !== "pharmacy" || me.parent) return;
+  const email = $("br_email").value.trim().toLowerCase(), name = $("br_name").value.trim(), pass = $("br_pass").value;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || pass.length < 6 || !name) {
+    $("br_msg").textContent = "اكتب إيميل صحيح، وكلمة سر 6 حروف على الأقل، واسم الفرع"; return;
+  }
+  const pid = "b" + Date.now().toString(36);
+  try {
+    const cred = await createUserWithEmailAndPassword(secAuth, email, pass);
+    await signOut(secAuth);
+    await setDoc(doc(db, "users", cred.user.uid), { role: "pharmacy", pid, parent: me.pid, email });
+    await setDoc(doc(db, "pharmacies", pid), { name, email, phone: $("br_phone").value.trim(), addr: $("br_addr").value.trim(), parent: me.pid, createdAt: Date.now() });
+    await updateDoc(doc(db, "pharmacies", me.pid), { branches: arrayUnion(pid) });
+    $("br_msg").textContent = "تم إضافة الفرع";
+    ["br_name", "br_email", "br_pass", "br_phone", "br_addr"].forEach(i => $(i).value = "");
+    await loadPharms();
+  } catch (e) { $("br_msg").textContent = "حصل خطأ: " + (e.code || e.message); }
+};
 
 // ---------- PWA ----------
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

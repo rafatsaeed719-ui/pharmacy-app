@@ -11,26 +11,35 @@ service cloud.firestore {
     function isOwner() {
       return isSignedIn() && userDoc().data.role == 'owner';
     }
-    function isPharmacy(pid) {
-      return isSignedIn() && userDoc().data.role == 'pharmacy' && userDoc().data.pid == pid;
+    // الحساب ده صيدلية (أو مدير) ومعاه صلاحية على الصيدلية دي: نفسها أو فرع تحتها
+    function isBranchOf(pid) {
+      return isSignedIn() && userDoc().data.role == 'pharmacy' &&
+        (pid == userDoc().data.pid ||
+         get(/databases/$(database)/documents/pharmacies/$(pid)).data.parent == userDoc().data.pid);
     }
 
-    // كل مستخدم يقرأ بياناته هو، والمالك يقرأ الكل. الكتابة في users للمالك بس.
+    // المستخدم يقرأ بياناته هو، والمالك يقرأ ويكتب الكل.
+    // المدير يقدر يضيف حساب فرع (role=pharmacy) تحت صيدليته بس.
     match /users/{uid} {
       allow read: if request.auth.uid == uid || isOwner();
-      allow write: if isOwner();
+      allow create: if isOwner() ||
+        (isSignedIn() && userDoc().data.role == 'pharmacy' &&
+         request.resource.data.role == 'pharmacy' &&
+         request.resource.data.parent == userDoc().data.pid);
+      allow update, delete: if isOwner();
     }
 
     match /pharmacies/{pid} {
-      allow read: if isOwner() || isPharmacy(pid);
-      allow create: if isOwner();
-      // الصيدلية تعدّل بياناتها هي بس
-      allow update: if isOwner() || isPharmacy(pid);
+      allow read: if isOwner() || isBranchOf(pid);
+      // المالك يضيف صيدليات جذر، والمدير يضيف فروع تحت صيدليته
+      allow create: if isOwner() ||
+        (isSignedIn() && userDoc().data.role == 'pharmacy' &&
+         request.resource.data.parent == userDoc().data.pid);
+      allow update: if isOwner() || isBranchOf(pid);
       allow delete: if false;
 
-      // الشركات والأصناف والفواتير: الصيدلية تشوف وتكتب بياناتها، والمالك يشوف الكل
       match /{collectionName}/{docId} {
-        allow read, write: if isOwner() || isPharmacy(pid);
+        allow read, write: if isOwner() || isBranchOf(pid);
       }
     }
   }

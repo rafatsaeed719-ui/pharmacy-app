@@ -15,6 +15,8 @@
 <header>
   <span>برنامج الصيدلية</span>
   <span class="spacer"></span>
+  <img id="hd_logo" alt="" hidden style="height:36px;width:36px;object-fit:cover;border-radius:8px;background:#fff">
+  <span id="hd_name" style="font-size:17px"></span>
   <span id="who" style="font-size:14px"></span>
   <button class="sec" id="logout" hidden>خروج</button>
 </header>
@@ -68,6 +70,25 @@
       <div class="card wrap">
         <h3>صيدلياتي</h3>
         <table><thead><tr><th>الكود</th><th>الاسم</th><th>الهاتف</th><th>العنوان</th><th></th></tr></thead><tbody id="pharm_body"></tbody></table>
+      </div>
+    </section>
+
+    <!-- فروعي (للمدير) -->
+    <section id="t-branch">
+      <div class="card">
+        <h3>إضافة فرع جديد</h3>
+        <div class="grid">
+          <label>اسم الفرع<input id="br_name"></label>
+          <label>إيميل الفرع (للدخول)<input id="br_email" type="email"></label>
+          <label>كلمة السر (6 حروف على الأقل)<input id="br_pass" type="password"></label>
+          <label>الهاتف<input id="br_phone"></label>
+          <label>العنوان<input id="br_addr"></label>
+        </div>
+        <div class="row" style="margin-top:10px"><button class="act" id="br_add">إضافة الفرع</button><span class="muted" id="br_msg"></span></div>
+      </div>
+      <div class="card wrap">
+        <h3>فروعي</h3>
+        <table><thead><tr><th>الاسم</th><th>الإيميل</th><th>الهاتف</th><th></th></tr></thead><tbody id="br_body"></tbody></table>
       </div>
     </section>
 
@@ -201,6 +222,15 @@
           <label>العنوان<input id="p_addr"></label>
         </div>
         <div class="row" style="margin-top:10px"><button class="act" id="p_save">حفظ</button><span class="muted" id="p_msg"></span></div>
+      </div>
+      <div class="card">
+        <h3>لوجو الصيدلية</h3>
+        <div class="row">
+          <img id="p_logo_prev" alt="" hidden style="height:80px;width:80px;object-fit:cover;border-radius:12px;background:#fff">
+          <input type="file" id="p_logo" accept="image/*">
+          <button class="sec" id="p_logo_rm">حذف اللوجو</button>
+          <span class="muted" id="p_logo_msg"></span>
+        </div>
       </div>
     </section>
   </main>
