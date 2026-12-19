@@ -583,7 +583,7 @@ function renderBuy() {
   renderBuyItems();
   const newItem = $("b_item").value === "";
   $("b_newbox").hidden = !newItem;
-  $("b_cart").innerHTML = buyCart.map((l, i) => `<tr><td>${esc(l.name)}${l.isNew ? ' <span class="tag near">جديد</span>' : ""}</td><td>${l.qty}</td><td>${l.cost.toFixed(2)}</td><td>${l.total.toFixed(2)}</td><td><button class="sec del" onclick="window.__buyRm(${i})">حذف</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">الفاتورة فاضية</td></tr>`;
+  $("b_cart").innerHTML = buyCart.map((l, i) => `<tr><td>${esc(l.name)}${l.isNew ? ' <span class="tag near">جديد</span>' : ""}</td><td>${l.qty}</td><td>${l.bonus || 0}</td><td>${l.cost.toFixed(2)}</td><td>${l.total.toFixed(2)}</td><td><button class="sec del" onclick="window.__buyRm(${i})">حذف</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">الفاتورة فاضية</td></tr>`;
   const bt = buyTotals();
   $("b_total").textContent = bt.sub.toFixed(2);
   $("b_sub").textContent = bt.sub.toFixed(2);
@@ -603,12 +603,13 @@ $("b_addline").onclick = () => {
   const msg = t => { $("b_msg").textContent = t; };
   const qty = Math.max(0, Number($("b_qty").value) || 0);
   const cost = Number($("b_cost").value) || 0;
+  const bonus = Math.max(0, Number($("b_bonus").value) || 0);
   if (!$("b_company").value) return msg("اختار الشركة الأول");
   if (!qty) return msg("اكتب عدد العلب");
   const itemId = $("b_item").value;
   if (itemId) {
     const it = S.items.find(x => x.id === itemId);
-    buyCart.push({ itemId, name: it.name, qty, cost: cost || costOf(it), total: qty * (cost || costOf(it)), isNew: false });
+    buyCart.push({ itemId, name: it.name, qty, bonus, cost: cost || costOf(it), total: qty * (cost || costOf(it)), isNew: false });
   } else {
     const name = $("b_name").value.trim();
     if (!name) return msg("اكتب اسم الصنف الجديد");
@@ -620,10 +621,10 @@ $("b_addline").onclick = () => {
       boxes: 0, expiry: $("b_expiry").value
     };
     const c2 = cost || costOf(rec);
-    buyCart.push({ itemId: null, rec, name, qty, cost: c2, total: qty * c2, isNew: true });
+    buyCart.push({ itemId: null, rec, name, qty, bonus, cost: c2, total: qty * c2, isNew: true });
     ["b_name", "b_barcode", "b_price", "b_disc", "b_expiry"].forEach(i => $(i).value = "");
   }
-  $("b_qty").value = ""; $("b_cost").value = "";
+  $("b_qty").value = ""; $("b_cost").value = ""; $("b_bonus").value = "";
   msg("");
   renderBuy();
 };
@@ -644,12 +645,12 @@ $("b_save").onclick = async () => {
       let itemId = l.itemId;
       if (l.isNew) {
         const ref = doc(collection(db, "pharmacies", S.pid, "items"));
-        batch.set(ref, { ...l.rec, boxes: l.qty });
+        batch.set(ref, { ...l.rec, boxes: l.qty + (l.bonus || 0) });
         itemId = ref.id;
       } else {
-        batch.update(doc(db, "pharmacies", S.pid, "items", itemId), { boxes: increment(l.qty) });
+        batch.update(doc(db, "pharmacies", S.pid, "items", itemId), { boxes: increment(l.qty + (l.bonus || 0)) });
       }
-      lines.push({ itemId, name: l.name, qty: l.qty, cost: l.cost, total: l.total });
+      lines.push({ itemId, name: l.name, qty: l.qty, bonus: l.bonus || 0, cost: l.cost, total: l.total });
     });
     const bt = buyTotals();
     const total = bt.total;
@@ -660,7 +661,7 @@ $("b_save").onclick = async () => {
     });
     await batch.commit();
     buyCart = [];
-    ["b_no", "b_qty", "b_cost", "b_paid", "b_inv_disc"].forEach(i => $(i).value = "");
+    ["b_no", "b_qty", "b_bonus", "b_cost", "b_paid", "b_inv_disc"].forEach(i => $(i).value = "");
     msg("تم حفظ فاتورة الشراء وزادت الكميات في المخزن");
     renderBuy();
   } catch (e) { console.error(e); msg("الفاتورة ما اتحفظتش: " + (e.code || e.message)); }

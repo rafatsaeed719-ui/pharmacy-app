@@ -150,13 +150,14 @@
         </div>
         <div class="grid" style="margin-top:10px">
           <label>الكمية (علب)<input id="b_qty" type="number" min="1"></label>
+          <label>البونص (علب مجانية)<input id="b_bonus" type="number" min="0"></label>
           <label>سعر الشراء للعلبة<input id="b_cost" type="number" step="0.01"></label>
           <label>المدفوع من الفاتورة (سيب فاضي لو مدفوعتش)<input id="b_paid" type="number" step="0.01"></label>
         </div>
         <div class="row" style="margin-top:10px"><button class="sec" id="b_addline">+ إضافة للفاتورة</button></div>
       </div>
       <div class="card wrap">
-        <table><thead><tr><th>الصنف</th><th>العلب</th><th>سعر الشراء</th><th>الإجمالي</th><th></th></tr></thead><tbody id="b_cart"></tbody></table>
+        <table><thead><tr><th>الصنف</th><th>العلب</th><th>البونص</th><th>سعر الشراء</th><th>الإجمالي</th><th></th></tr></thead><tbody id="b_cart"></tbody></table>
         <div style="margin-top:10px"><strong>إجمالي الفاتورة: <span id="b_total">0</span></strong></div>
         <div class="grid" style="margin-top:10px">
           <label>خصم الفاتورة من الشركة %<input id="b_inv_disc" type="number" min="0" max="100" step="0.01"></label>
