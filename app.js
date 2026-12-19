@@ -186,6 +186,8 @@ $("c_save").onclick = async () => {
   }
 };
 $("c_clear").onclick = clearCo;
+$("co_q").oninput = () => renderCo();
+$("co_chart_btn").onclick = () => { $("co_chart_wrap").hidden = !$("co_chart_wrap").hidden; };
 window.__ed = (kind, id) => {
   if (kind === "co") {
     const c = S.companies.find(x => x.id === id);
@@ -214,14 +216,59 @@ window.__del = (kind, id, btn) => {
   }
 };
 
+let openCoId = null;
+const digits = s => String(s || "").replace(/\D/g, "");
+function coMatches(c, q) {
+  if (!q) return true;
+  const ql = q.toLowerCase(), qd = digits(q);
+  if (String(c.code || "").toLowerCase().includes(ql)) return true;
+  if (String(c.name || "").toLowerCase().includes(ql)) return true;
+  if (String(c.rep || "").toLowerCase().includes(ql)) return true;
+  if (qd && (digits(c.phone).includes(qd) || digits(c.dist).includes(qd))) return true;
+  return S.items.some(i => i.companyId === c.id && (String(i.name || "").toLowerCase().includes(ql) || String(i.barcode || "").includes(q)));
+}
 function renderCo() {
   if (!S) return;
-  $("co_body").innerHTML = S.companies.map(c => {
+  const q = ($("co_q")?.value || "").trim();
+  const list = S.companies.filter(c => coMatches(c, q));
+  $("co_body").innerHTML = list.map(c => {
     const its = S.items.filter(i => i.companyId === c.id);
     const boxes = its.reduce((s, i) => s + boxesOf(i), 0);
     const val = its.reduce((s, i) => s + boxesOf(i) * (Number(i.price) || 0), 0);
-    return `<tr><td><span class="tag">${esc(c.code)}</span></td><td>${esc(c.name)}</td><td>${esc(c.rep)}</td><td>${esc(c.phone)}</td><td>${its.length}</td><td>${boxes}</td><td>${val.toFixed(2)}</td><td class="row"><button class="sec" onclick="window.__addItemTo('${c.id}')">+ صنف</button><button class="sec" onclick="window.__ed('co','${c.id}')">تعديل</button><button class="sec del" onclick="window.__del('co','${c.id}',this)">حذف</button></td></tr>`;
+    return `<tr><td><span class="tag">${esc(c.code)}</span></td><td><button class="sec" onclick="window.__prof('${c.id}')">${esc(c.name)}</button></td><td>${esc(c.rep)}</td><td>${esc(c.phone)}</td><td>${its.length}</td><td>${boxes}</td><td>${val.toFixed(2)}</td><td class="row"><button class="sec" onclick="window.__addItemTo('${c.id}')">+ صنف</button><button class="sec" onclick="window.__ed('co','${c.id}')">تعديل</button><button class="sec del" onclick="window.__del('co','${c.id}',this)">حذف</button></td></tr>`;
   }).join("") || `<tr><td colspan="8" class="muted">مفيش شركات</td></tr>`;
+  renderProfile();
+}
+window.__prof = id => { openCoId = id; renderProfile(); $("co_prof").scrollIntoView({ behavior: "smooth" }); };
+$("co_prof_close").onclick = () => { openCoId = null; renderProfile(); };
+function renderProfile() {
+  const card = $("co_prof");
+  const c = openCoId && S?.companies.find(x => x.id === openCoId);
+  card.hidden = !c;
+  if (!c) return;
+  const its = S.items.filter(i => i.companyId === c.id);
+  const ids = new Set(its.map(i => i.id));
+  const boxes = its.reduce((s, i) => s + boxesOf(i), 0);
+  const stockVal = its.reduce((s, i) => s + boxesOf(i) * (Number(i.price) || 0), 0);
+  const lines = [];
+  let sold = 0;
+  S.invoices.slice().sort((a, b) => b.no - a.no).forEach(inv => inv.lines.forEach(l => {
+    if (ids.has(l.itemId)) { sold += l.total; lines.push({ inv, l }); }
+  }));
+  $("co_prof_title").textContent = `${c.name} (${c.code})`;
+  $("co_prof_info").innerHTML = `
+    <div class="grid">
+      <div><span class="muted">المندوب:</span> ${esc(c.rep) || "-"}</div>
+      <div><span class="muted">هاتف المندوب:</span> ${esc(c.phone) || "-"}</div>
+      <div><span class="muted">رقم الموزع:</span> ${esc(c.dist) || "-"}</div>
+      <div><span class="muted">ملاحظات:</span> ${esc(c.notes) || "-"}</div>
+      <div><span class="muted">عدد الأصناف:</span> ${its.length}</div>
+      <div><span class="muted">المخزن (علب):</span> ${boxes}</div>
+      <div><span class="muted">قيمة المخزن:</span> ${stockVal.toFixed(2)}</div>
+      <div><span class="muted">إجمالي المبيعات من أصنافها:</span> ${sold.toFixed(2)}</div>
+    </div>`;
+  $("co_prof_items").innerHTML = its.map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.form)}</td><td>${esc(i.group)}${i.doctor ? " - " + esc(i.doctor) : ""}</td><td>${esc(i.barcode)}</td><td>${Number(i.price || 0).toFixed(2)}</td><td>${boxesOf(i)}</td><td>${esc(i.expiry) || "-"}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">مفيش أصناف للشركة دي لسه</td></tr>`;
+  $("co_prof_inv").innerHTML = lines.map(({ inv, l }) => `<tr><td>${inv.no}</td><td>${esc(inv.date)}</td><td>${esc(inv.customer || "-")}</td><td>${esc(l.name)}</td><td>${l.qty} ${l.unit}</td><td>${l.total.toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">مفيش فواتير على أصناف الشركة دي</td></tr>`;
 }
 
 // ---------- الأصناف ----------
