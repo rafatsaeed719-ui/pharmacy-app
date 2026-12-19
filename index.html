@@ -126,6 +126,41 @@
     </section>
 
     <!-- الأصناف -->
+    <section id="t-buy">
+      <div class="card">
+        <h3>فاتورة شراء من شركة</h3>
+        <div class="grid">
+          <label>الشركة<select id="b_company"></select></label>
+          <label>رقم فاتورة الشركة<input id="b_no"></label>
+          <label>التاريخ<input id="b_date" type="date"></label>
+          <label>الصنف<select id="b_item"></select></label>
+        </div>
+        <div class="grid" id="b_newbox" style="margin-top:10px" hidden>
+          <label>اسم الصنف الجديد<input id="b_name"></label>
+          <label>الشكل<select id="b_form"><option>أقراص</option><option>كريم</option><option>جل</option><option>شراب</option><option>نقط</option><option>بخاخ</option><option>ضاغط</option><option>لصقات</option><option>فوار</option><option>زيوت</option><option>ورقيات</option><option>أخرى</option></select></label>
+          <label>المجموعة<select id="b_group"><option value="normal">عادي</option><option value="otc">أوتوسي (OTC)</option><option value="doctor">أصناف دكتور</option></select></label>
+          <label>الباركود (اختياري)<input id="b_barcode"></label>
+          <label>شرايط في العلبة<input id="b_perbox" type="number" min="1" value="1"></label>
+          <label>سعر الجمهور للعلبة<input id="b_price" type="number" step="0.01"></label>
+          <label>الصلاحية<input id="b_expiry" type="date"></label>
+        </div>
+        <div class="grid" style="margin-top:10px">
+          <label>الكمية (علب)<input id="b_qty" type="number" min="1"></label>
+          <label>سعر الشراء للعلبة<input id="b_cost" type="number" step="0.01"></label>
+        </div>
+        <div class="row" style="margin-top:10px"><button class="sec" id="b_addline">+ إضافة للفاتورة</button></div>
+      </div>
+      <div class="card wrap">
+        <table><thead><tr><th>الصنف</th><th>العلب</th><th>سعر الشراء</th><th>الإجمالي</th><th></th></tr></thead><tbody id="b_cart"></tbody></table>
+        <div style="margin-top:10px"><strong>إجمالي الفاتورة: <span id="b_total">0</span></strong></div>
+        <div class="row" style="margin-top:10px"><button class="act" id="b_save">حفظ فاتورة الشراء</button><span class="muted" id="b_msg"></span></div>
+      </div>
+      <div class="card wrap">
+        <h3>فواتير الشراء</h3>
+        <table><thead><tr><th>رقم فاتورة الشركة</th><th>التاريخ</th><th>الشركة</th><th>عدد الأصناف</th><th>الإجمالي</th></tr></thead><tbody id="b_hist"></tbody></table>
+      </div>
+    </section>
+
     <section id="t-it">
       <div class="card"><canvas id="ch_it"></canvas></div>
       <div class="card">

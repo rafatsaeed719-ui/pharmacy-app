@@ -5,7 +5,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, writeBatch, arrayUnion
+  collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, writeBatch, arrayUnion, increment
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ---------- Firebase ----------
@@ -96,10 +96,10 @@ function showScreen(which) {
 function selectPharm(pid) {
   unsubs.forEach(u => u()); unsubs = [];
   if (!pid) { S = null; renderAll(); return; }
-  S = { pid, pharmacy: {}, companies: [], items: [], invoices: [] };
+  S = { pid, pharmacy: {}, companies: [], items: [], invoices: [], purchases: [] };
   if (me.role === "owner") $("pharm_sel").value = pid;
   getDoc(doc(db, "pharmacies", pid)).then(d => { if (S?.pid === pid) { S.pharmacy = d.data() || {}; renderAll(); } });
-  ["companies", "items", "invoices"].forEach(name => {
+  ["companies", "items", "invoices", "purchases"].forEach(name => {
     unsubs.push(onSnapshot(collection(db, "pharmacies", pid, name), snap => {
       if (S?.pid !== pid) return;
       S[name] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -136,6 +136,7 @@ const ICN = {
   "t-co": ["#2dd4bf", "#0f766e", '<rect x="13" y="11" width="22" height="27" rx="2" fill="#fff"/><rect x="17" y="15" width="4" height="4" fill="#0f766e"/><rect x="27" y="15" width="4" height="4" fill="#0f766e"/><rect x="17" y="22" width="4" height="4" fill="#0f766e"/><rect x="27" y="22" width="4" height="4" fill="#0f766e"/><rect x="21" y="30" width="6" height="8" fill="#0f766e"/>'],
   "t-it": ["#93c5fd", "#2563eb", '<g transform="rotate(-45 24 24)"><rect x="10" y="18" width="28" height="12" rx="6" fill="#fff"/><rect x="24" y="18" width="14" height="12" rx="6" fill="#bfdbfe"/></g>'],
   "t-st": ["#fde68a", "#d97706", '<path d="M24 11 L37 17.5 L24 24 L11 17.5Z" fill="#fff"/><path d="M11 17.5 L24 24 V38 L11 31.5Z" fill="#e2e8f0"/><path d="M37 17.5 L24 24 V38 L37 31.5Z" fill="#cbd5e1"/>'],
+  "t-buy": ["#fde68a", "#b45309", '<path d="M12 14 H17 L21 31 H35 L38 19 H19" stroke="#fff" stroke-width="3" fill="none" stroke-linejoin="round"/><circle cx="22" cy="36" r="3" fill="#fff"/><circle cx="34" cy="36" r="3" fill="#fff"/><rect x="22" y="22" width="12" height="3" fill="#b45309"/>'],
   "t-inv": ["#86efac", "#15803d", '<path d="M15 11 H33 V38 L30 36 L27 38 L24 36 L21 38 L18 36 L15 38Z" fill="#fff"/><rect x="19" y="17" width="10" height="2.5" fill="#94a3b8"/><rect x="19" y="22" width="10" height="2.5" fill="#94a3b8"/><rect x="19" y="27" width="6" height="2.5" fill="#94a3b8"/>'],
   "t-hist": ["#d8b4fe", "#7e22ce", '<circle cx="16" cy="17" r="2.5" fill="#fff"/><rect x="21" y="15" width="13" height="4" rx="2" fill="#fff"/><circle cx="16" cy="25" r="2.5" fill="#fff"/><rect x="21" y="23" width="13" height="4" rx="2" fill="#fff"/><circle cx="16" cy="33" r="2.5" fill="#fff"/><rect x="21" y="31" width="13" height="4" rx="2" fill="#fff"/>'],
   "t-otc": ["#fcd34d", "#b45309", '<rect x="12" y="14" width="24" height="20" rx="4" fill="#fff"/><rect x="17" y="19" width="14" height="3" rx="1.5" fill="#b45309"/><rect x="17" y="25" width="9" height="3" rx="1.5" fill="#b45309"/>'],
@@ -150,7 +151,7 @@ function svgFor(k) {
 }
 const TILES = [
   ["t-pharm", "صيدلياتي"], ["t-branch", "فروعي"], ["t-co", "الشركات"], ["t-it", "الأصناف"], ["t-st", "المخزن والصلاحية"],
-  ["t-inv", "فاتورة بيع"], ["t-hist", "الفواتير"], ["t-otc", "أوتوسي (OTC)"], ["t-exp", "الإكسبير"],
+  ["t-buy", "فاتورة شراء"], ["t-inv", "فاتورة بيع"], ["t-hist", "الفواتير"], ["t-otc", "أوتوسي (OTC)"], ["t-exp", "الإكسبير"],
   ["t-lb", "ملصق باركود"], ["t-set", "بيانات الصيدلية"]
 ];
 $("home_grid").innerHTML = TILES.map(([k, l]) => `<button class="tile" id="tile_${k.slice(2)}" data-go="${k}" ${k === "t-pharm" || k === "t-branch" ? "hidden" : ""}>${svgFor(k)}<span>${l}</span></button>`).join("");
@@ -506,10 +507,98 @@ function drawHome() {
 function renderAll() {
   renderHeader();
   if (!S) { if (me?.role === "owner") renderPharm(); return; }
-  renderCo(); renderIt(); renderSt(); renderInvSel(); renderCart(); renderHist();
+  renderCo(); renderIt(); renderSt(); renderInvSel(); renderCart(); renderHist(); renderBuy();
   renderOtc(); renderExp(); renderLabel(); renderSet(); renderPharm();
   drawCharts(); drawHome();
 }
+
+
+// ---------- فاتورة الشراء من الشركة ----------
+let buyCart = [];
+const buyItemsOf = cid => S.items.filter(i => i.companyId === cid);
+function renderBuyItems() {
+  if (!S) return;
+  const cid = $("b_company").value;
+  const its = buyItemsOf(cid);
+  $("b_item").innerHTML = `<option value="">— صنف جديد —</option>` + its.map(i => `<option value="${i.id}">${esc(i.name)} (${esc(i.form)})</option>`).join("");
+}
+function renderBuy() {
+  if (!S) return;
+  const curCo = $("b_company").value;
+  $("b_company").innerHTML = S.companies.map(c => `<option value="${c.id}">${esc(c.code)} - ${esc(c.name)}</option>`).join("") || `<option value="">أضف شركة الأول</option>`;
+  if (curCo) $("b_company").value = curCo;
+  renderBuyItems();
+  const newItem = $("b_item").value === "";
+  $("b_newbox").hidden = !newItem;
+  $("b_cart").innerHTML = buyCart.map((l, i) => `<tr><td>${esc(l.name)}${l.isNew ? ' <span class="tag near">جديد</span>' : ""}</td><td>${l.qty}</td><td>${l.cost.toFixed(2)}</td><td>${l.total.toFixed(2)}</td><td><button class="sec del" onclick="window.__buyRm(${i})">حذف</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">الفاتورة فاضية</td></tr>`;
+  $("b_total").textContent = buyCart.reduce((s, l) => s + l.total, 0).toFixed(2);
+  $("b_hist").innerHTML = S.purchases.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).map(p => `<tr><td>${esc(p.supplierNo)}</td><td>${esc(p.date)}</td><td>${esc(coName(p.companyId))}</td><td>${p.lines.length}</td><td>${p.total.toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش فواتير شراء لسه</td></tr>`;
+}
+$("b_company").onchange = () => { renderBuy(); };
+$("b_item").onchange = () => renderBuy();
+window.__buyRm = i => { buyCart.splice(i, 1); renderBuy(); };
+$("b_date").value = todayStr();
+$("b_addline").onclick = () => {
+  const msg = t => { $("b_msg").textContent = t; };
+  const qty = Math.max(0, Number($("b_qty").value) || 0);
+  const cost = Number($("b_cost").value) || 0;
+  if (!$("b_company").value) return msg("اختار الشركة الأول");
+  if (!qty) return msg("اكتب عدد العلب");
+  const itemId = $("b_item").value;
+  if (itemId) {
+    const it = S.items.find(x => x.id === itemId);
+    buyCart.push({ itemId, name: it.name, qty, cost, total: qty * cost, isNew: false });
+  } else {
+    const name = $("b_name").value.trim();
+    if (!name) return msg("اكتب اسم الصنف الجديد");
+    const rec = {
+      name, companyId: $("b_company").value, form: $("b_form").value, group: $("b_group").value,
+      doctor: "", barcode: $("b_barcode").value.trim() || ("6" + String(Date.now()).slice(-11)),
+      perBox: Math.max(1, Number($("b_perbox").value) || 1), price: Number($("b_price").value) || 0,
+      boxes: 0, expiry: $("b_expiry").value
+    };
+    buyCart.push({ itemId: null, rec, name, qty, cost, total: qty * cost, isNew: true });
+    ["b_name", "b_barcode", "b_price", "b_expiry"].forEach(i => $(i).value = "");
+  }
+  $("b_qty").value = ""; $("b_cost").value = "";
+  msg("");
+  renderBuy();
+};
+$("b_save").onclick = async () => {
+  if (!S) return;
+  const msg = t => { $("b_msg").textContent = t; };
+  const cid = $("b_company").value;
+  const no = $("b_no").value.trim();
+  if (!cid) return msg("اختار الشركة");
+  if (!no) return msg("اكتب رقم فاتورة الشركة");
+  if (!buyCart.length) return msg("ضيف أصناف للفاتورة الأول");
+  if (S.purchases.some(p => p.companyId === cid && p.supplierNo === no)) return msg("الفاتورة دي اتسجلت قبل كده بنفس الرقم");
+  msg("جاري الحفظ...");
+  try {
+    const batch = writeBatch(db);
+    const lines = [];
+    buyCart.forEach(l => {
+      let itemId = l.itemId;
+      if (l.isNew) {
+        const ref = doc(collection(db, "pharmacies", S.pid, "items"));
+        batch.set(ref, { ...l.rec, boxes: l.qty });
+        itemId = ref.id;
+      } else {
+        batch.update(doc(db, "pharmacies", S.pid, "items", itemId), { boxes: increment(l.qty) });
+      }
+      lines.push({ itemId, name: l.name, qty: l.qty, cost: l.cost, total: l.total });
+    });
+    const total = lines.reduce((s, l) => s + l.total, 0);
+    batch.set(doc(collection(db, "pharmacies", S.pid, "purchases")), {
+      supplierNo: no, companyId: cid, date: $("b_date").value || todayStr(), ts: Date.now(), lines, total
+    });
+    await batch.commit();
+    buyCart = [];
+    ["b_no", "b_qty", "b_cost"].forEach(i => $(i).value = "");
+    msg("تم حفظ فاتورة الشراء وزادت الكميات في المخزن");
+    renderBuy();
+  } catch (e) { console.error(e); msg("الفاتورة ما اتحفظتش: " + (e.code || e.message)); }
+};
 
 // ---------- الهيدر: اسم الصيدلية واللوجو ----------
 function renderHeader() {
