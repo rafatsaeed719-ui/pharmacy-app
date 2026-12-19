@@ -48,7 +48,13 @@ $("l_btn").onclick = async () => {
   // لو كتب إيميل يستخدمه كما هو، ولو كتب كود يحوّله لإيميل داخلي
   const email = idIn.includes("@") ? idIn : emailOf(idIn);
   try { await signInWithEmailAndPassword(auth, email, pass); }
-  catch (e) { $("l_msg").textContent = "الكود أو كلمة السر غلط"; }
+  catch (e) {
+    const code = e.code || "";
+    if (code === "auth/too-many-requests") $("l_msg").textContent = "محاولات كتير، استنى شوية وجرب تاني";
+    else if (code === "auth/network-request-failed") $("l_msg").textContent = "مفيش نت، راجع الاتصال";
+    else if (code === "auth/invalid-email") $("l_msg").textContent = "الإيميل مش صحيح";
+    else $("l_msg").textContent = "الإيميل أو كلمة السر غلط";
+  }
 };
 $("l_pass").onkeydown = e => { if (e.key === "Enter") $("l_btn").click(); };
 $("logout").onclick = () => signOut(auth);
@@ -58,7 +64,7 @@ onAuthStateChanged(auth, async user => {
   if (!user) { me = null; S = null; showScreen("login"); return; }
   const us = await getDoc(doc(db, "users", user.uid));
   if (!us.exists()) {
-    $("l_msg").textContent = "الحساب ده مش مربوط بصيدلية";
+    $("l_msg").textContent = `الحساب ده لسه مش مربوط بصيدلية. اعمل مستند في مجموعة users باسم الـUID ده: ${user.uid}`;
     await signOut(auth); return;
   }
   me = us.data();
