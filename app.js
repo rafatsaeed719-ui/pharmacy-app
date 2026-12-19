@@ -561,8 +561,30 @@ function renderAll() {
 
 // ---------- فاتورة الشراء من الشركة ----------
 let buyCart = [];
-function buyTotals() {
-  const sub = buyCart.reduce((s, l) => s + l.total, 0);
+let gridCo = null, gridCount = -1;
+function renderBuyGrid(force) {
+  if (!S) return;
+  const cid = $("b_company").value;
+  if (!force && cid === gridCo && S.items.length === gridCount) return;
+  gridCo = cid; gridCount = S.items.length;
+  $("b_grid").innerHTML = buyItemsOf(cid).map(i => `<tr data-id="${i.id}"><td>${esc(i.name)}</td><td>${boxesOf(i)}</td><td><input type="number" min="0" class="b_gq" style="width:90px"></td><td><input type="number" min="0" class="b_gb" style="width:90px"></td><td><input type="number" step="0.01" class="b_gc" value="${costOf(i).toFixed(2)}" style="width:110px"></td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش أصناف للشركة دي. ضيف صنف جديد من تحت</td></tr>`;
+}
+function readBuyGrid() {
+  const out = [];
+  document.querySelectorAll("#b_grid tr[data-id]").forEach(tr => {
+    const qty = Number(tr.querySelector(".b_gq").value) || 0;
+    if (qty <= 0) return;
+    const bonus = Math.max(0, Number(tr.querySelector(".b_gb").value) || 0);
+    const it = S.items.find(x => x.id === tr.dataset.id);
+    if (!it) return;
+    const cost = Number(tr.querySelector(".b_gc").value);
+    const c = Number.isFinite(cost) && tr.querySelector(".b_gc").value !== "" ? cost : costOf(it);
+    out.push({ itemId: it.id, name: it.name, qty, bonus, cost: c, total: qty * c, isNew: false });
+  });
+  return out;
+}
+function buyTotals(list = buyCart) {
+  const sub = list.reduce((s, l) => s + l.total, 0);
   const pct = Math.min(100, Math.max(0, Number($("b_inv_disc").value) || 0));
   const discount = Math.round(sub * pct) / 100;
   return { sub, pct, discount, total: sub - discount };
@@ -581,6 +603,7 @@ function renderBuy() {
   $("b_company").innerHTML = S.companies.map(c => `<option value="${c.id}">${esc(c.code)} - ${esc(c.name)}</option>`).join("") || `<option value="">أضف شركة الأول</option>`;
   if (curCo) $("b_company").value = curCo;
   renderBuyItems();
+  renderBuyGrid();
   const newItem = $("b_item").value === "";
   $("b_newbox").hidden = !newItem;
   $("b_cart").innerHTML = buyCart.map((l, i) => `<tr><td>${esc(l.name)}${l.isNew ? ' <span class="tag near">جديد</span>' : ""}</td><td>${l.qty}</td><td>${l.bonus || 0}</td><td>${l.cost.toFixed(2)}</td><td>${l.total.toFixed(2)}</td><td><button class="sec del" onclick="window.__buyRm(${i})">حذف</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">الفاتورة فاضية</td></tr>`;
@@ -591,7 +614,7 @@ function renderBuy() {
   $("b_net").textContent = bt.total.toFixed(2);
   $("b_hist").innerHTML = S.purchases.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).map(p => `<tr><td>${esc(p.supplierNo)}</td><td>${esc(p.date)}</td><td>${esc(coName(p.companyId))}</td><td>${p.lines.length}</td><td>${p.total.toFixed(2)}</td><td>${(p.paid ?? p.total).toFixed(2)}</td><td>${(p.remaining || 0).toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش فواتير شراء لسه</td></tr>`;
 }
-$("b_company").onchange = () => { renderBuy(); };
+$("b_company").onchange = () => { renderBuyGrid(true); renderBuy(); };
 $("b_item").onchange = () => {
   const it = S?.items.find(x => x.id === $("b_item").value);
   if (it) $("b_cost").value = costOf(it).toFixed(2);
@@ -635,13 +658,14 @@ $("b_save").onclick = async () => {
   const no = $("b_no").value.trim();
   if (!cid) return msg("اختار الشركة");
   if (!no) return msg("اكتب رقم فاتورة الشركة");
-  if (!buyCart.length) return msg("ضيف أصناف للفاتورة الأول");
+  const cartAll = [...buyCart, ...readBuyGrid()];
+  if (!cartAll.length) return msg("اكتب كمية لصنف واحد على الأقل");
   if (S.purchases.some(p => p.companyId === cid && p.supplierNo === no)) return msg("الفاتورة دي اتسجلت قبل كده بنفس الرقم");
   msg("جاري الحفظ...");
   try {
     const batch = writeBatch(db);
     const lines = [];
-    buyCart.forEach(l => {
+    cartAll.forEach(l => {
       let itemId = l.itemId;
       if (l.isNew) {
         const ref = doc(collection(db, "pharmacies", S.pid, "items"));
@@ -652,7 +676,7 @@ $("b_save").onclick = async () => {
       }
       lines.push({ itemId, name: l.name, qty: l.qty, bonus: l.bonus || 0, cost: l.cost, total: l.total });
     });
-    const bt = buyTotals();
+    const bt = buyTotals(cartAll);
     const total = bt.total;
     const paid = Math.min(total, Math.max(0, Number($("b_paid").value) || 0));
     batch.set(doc(collection(db, "pharmacies", S.pid, "purchases")), {
@@ -661,6 +685,7 @@ $("b_save").onclick = async () => {
     });
     await batch.commit();
     buyCart = [];
+    renderBuyGrid(true);
     ["b_no", "b_qty", "b_bonus", "b_cost", "b_paid", "b_inv_disc"].forEach(i => $(i).value = "");
     msg("تم حفظ فاتورة الشراء وزادت الكميات في المخزن");
     renderBuy();
