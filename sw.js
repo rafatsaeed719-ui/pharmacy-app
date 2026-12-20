@@ -1,5 +1,5 @@
 // الشبكة أولا، والكاش احتياطي لو مفيش نت. كده التحديثات بتظهر على طول.
-const CACHE = 'pharmacy-v25';
+const CACHE = 'pharmacy-v26';
 const CDN = [
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js',
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js',

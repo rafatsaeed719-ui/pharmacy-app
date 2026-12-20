@@ -171,7 +171,19 @@ document.querySelectorAll(".tile").forEach(t => t.onclick = () => showTab(t.data
 $("nav").innerHTML = `<button class="on" data-t="t-home">${svgFor("t-home")}الرئيسية</button>`;
 $("nav").querySelector("button").onclick = () => showTab("t-home");
 
+// ---------- القائمة الجانبية الثابتة (على الكمبيوتر) ----------
+$("side").innerHTML = `<div class="side-brand">برنامج الصيدلية</div>` + [["t-home", "الرئيسية"], ...TILES].map(([k, l]) => `<button data-side="${k}">${svgFor(k)}<span>${l}</span></button>`).join("");
+$("side").querySelectorAll("button").forEach(b => b.onclick = () => showTab(b.dataset.side));
+function syncSide(id) {
+  $("side").querySelectorAll("button").forEach(b => {
+    const k = b.dataset.side;
+    b.classList.toggle("on", k === id);
+    const tile = k === "t-home" ? null : $("tile_" + k.slice(2));
+    b.hidden = !!(tile && tile.hidden);
+  });
+}
 function showTab(id) {
+  syncSide(id);
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === id));
   $("nav").hidden = id === "t-home";
   window.scrollTo(0, 0);
@@ -692,6 +704,7 @@ function drawHome() {
 // ---------- رسم كل حاجة ----------
 function renderAll() {
   renderHeader();
+  syncSide(document.querySelector("section.on")?.id || "t-home");
   if (!S) { if (me?.role === "owner") renderPharm(); return; }
   renderCo(); renderIt(); renderSt(); renderInvSel(); renderCart(); renderHist(); renderBuy();
   renderOtc(); renderExp(); renderFin(); renderLabel(); renderSet(); renderPharm();
