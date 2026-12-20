@@ -178,6 +178,16 @@ function showTab(id) {
 }
 $("nav").hidden = true;
 
+// ---------- الأوفلاين: الحفظ على الجهاز والرفع تلقائي ----------
+function savedMsg(ok = "تم الحفظ") {
+  return navigator.onLine ? ok : "اتحفظ على الجهاز، هيترفع للسيرفر أول ما النت يرجع";
+}
+const netbar = $("netbar");
+function netCheck() { netbar.style.display = navigator.onLine ? "none" : "block"; }
+window.addEventListener("online", netCheck);
+window.addEventListener("offline", netCheck);
+netCheck();
+
 // ---------- الشركات ----------
 function clearCo() { ["c_name", "c_rep", "c_phone", "c_dist", "c_notes", "c_disc", "c_edit"].forEach(i => $(i).value = ""); $("c_hint").textContent = ""; }
 $("c_save").onclick = async () => {
@@ -186,15 +196,11 @@ $("c_save").onclick = async () => {
   const rec = { name, rep: $("c_rep").value.trim(), phone: $("c_phone").value.trim(), dist: $("c_dist").value.trim(), notes: $("c_notes").value.trim(), disc: Math.min(100, Math.max(0, Number($("c_disc").value) || 0)) };
   const ed = $("c_edit").value;
   $("c_hint").textContent = "جاري الحفظ...";
-  try {
-    if (ed) await updateDoc(doc(db, "pharmacies", S.pid, "companies", ed), rec);
-    else await addDoc(collection(db, "pharmacies", S.pid, "companies"), { ...rec, code: "C" + String(Date.now()).slice(-6) });
-    clearCo();
-    $("c_hint").textContent = "تم الحفظ";
-  } catch (e) {
-    console.error(e);
-    $("c_hint").textContent = "الشركة ما اتحفظتش: " + (e.code || e.message);
-  }
+  const op = ed ? updateDoc(doc(db, "pharmacies", S.pid, "companies", ed), rec)
+    : addDoc(collection(db, "pharmacies", S.pid, "companies"), { ...rec, code: "C" + String(Date.now()).slice(-6) });
+  clearCo();
+  $("c_hint").textContent = savedMsg();
+  op.catch(e => { console.error(e); $("c_hint").textContent = "الشركة ما اتحفظتش: " + (e.code || e.message); });
 };
 $("c_clear").onclick = clearCo;
 $("co_q").oninput = () => renderCo();
@@ -218,8 +224,8 @@ window.__qty = async id => {
   const v = window.prompt(`الكمية الحالية من ${it.name} (علب): ${boxesOf(it)}\nاكتب الكمية الجديدة`, String(boxesOf(it)));
   if (v === null || v.trim() === "") return;
   const n = Math.max(0, Number(v) || 0);
-  try { await updateDoc(doc(db, "pharmacies", S.pid, "items", id), { boxes: n }); }
-  catch (e) { console.error(e); window.alert("الكمية ما اتحفظتش: " + (e.code || e.message)); }
+  updateDoc(doc(db, "pharmacies", S.pid, "items", id), { boxes: n })
+    .catch(e => { console.error(e); window.alert("الكمية ما اتحفظتش: " + (e.code || e.message)); });
 };
 window.__addItemTo = id => {
   showTab("t-it");
@@ -513,10 +519,9 @@ function renderSet() {
 }
 $("p_save").onclick = async () => {
   if (!S) return;
-  try {
-    await updateDoc(doc(db, "pharmacies", S.pid), { name: $("p_name").value.trim(), phone: $("p_phone").value.trim(), addr: $("p_addr").value.trim() });
-    $("p_msg").textContent = "تم الحفظ";
-  } catch (e) { $("p_msg").textContent = "ما اتحفظش، راجع الصلاحيات"; }
+  updateDoc(doc(db, "pharmacies", S.pid), { name: $("p_name").value.trim(), phone: $("p_phone").value.trim(), addr: $("p_addr").value.trim() })
+    .catch(() => { $("p_msg").textContent = "ما اتحفظش، راجع الصلاحيات"; });
+  $("p_msg").textContent = savedMsg();
 };
 
 // ---------- صيدلياتي (للمالك) ----------
@@ -759,11 +764,11 @@ $("b_save").onclick = async () => {
       supplierNo: no, companyId: cid, date: $("b_date").value || todayStr(), ts: Date.now(), lines,
       subtotal: bt.sub, discountPct: bt.pct, discount: bt.discount, total, paid, remaining: total - paid
     });
-    await batch.commit();
+    batch.commit().catch(e => { console.error(e); msg("الفاتورة اترفضت من السيرفر: " + (e.code || e.message)); });
     buyCart = [];
     renderBuyGrid(true);
     ["b_no", "b_qty", "b_bonus", "b_cost", "b_paid", "b_inv_disc"].forEach(i => $(i).value = "");
-    msg("تم حفظ فاتورة الشراء وزادت الكميات في المخزن");
+    msg(savedMsg("تم حفظ فاتورة الشراء وزادت الكميات في المخزن"));
     renderBuy();
   } catch (e) { console.error(e); msg("الفاتورة ما اتحفظتش: " + (e.code || e.message)); }
 };
@@ -799,8 +804,9 @@ $("p_logo").onchange = async e => {
   $("p_logo_msg").textContent = "جاري التجهيز...";
   try {
     const dataUrl = await resizeImage(f, 160);
-    await updateDoc(doc(db, "pharmacies", S.pid), { logo: dataUrl });
-    $("p_logo_msg").textContent = "تم حفظ اللوجو";
+    updateDoc(doc(db, "pharmacies", S.pid), { logo: dataUrl })
+      .catch(() => { $("p_logo_msg").textContent = "اللوجو ما اتحفظش على السيرفر"; });
+    $("p_logo_msg").textContent = savedMsg("تم حفظ اللوجو");
   } catch (err) { $("p_logo_msg").textContent = "الصورة ما اتحفظتش"; }
 };
 $("p_logo_rm").onclick = () => { if (S) updateDoc(doc(db, "pharmacies", S.pid), { logo: "" }).catch(console.error); };
