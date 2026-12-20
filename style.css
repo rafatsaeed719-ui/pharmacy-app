@@ -46,3 +46,10 @@ th{background:#f1f5f9}
 .hcharts{margin-top:18px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
 .stats .card{margin:0}
+
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px}
+.cal-h{text-align:center;font-weight:bold;font-size:13px;color:#334155;padding:4px 0}
+.cal-d{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:4px;text-align:center;cursor:pointer;min-height:48px}
+.cal-d small{display:block;color:#0369a1;font-size:11px}
+.cal-d.tod{border-color:#16a34a}
+.cal-d.sel{background:#dbeafe;border-color:#2563eb}

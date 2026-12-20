@@ -281,6 +281,63 @@
       </div>
     </section>
 
+    <!-- ماليات الصيدلية -->
+    <section id="t-fin">
+      <div class="card">
+        <h3>خزنة الصيدلية</h3>
+        <div class="row">
+          <label>رصيد أول المدة <input id="f_open" type="number" step="0.01" style="width:140px"></label>
+          <button class="sec" id="f_open_save">حفظ الرصيد</button>
+          <span id="f_open_msg" class="muted"></span>
+        </div>
+        <p style="font-size:18px">المتبقي في الخزنة دلوقتي: <strong id="f_cash">0.00</strong> جنيه</p>
+      </div>
+      <div class="card">
+        <h3>مبيعات اليوم</h3>
+        <div id="f_today"></div>
+      </div>
+      <div class="card">
+        <h3>التقويم</h3>
+        <div class="row" style="justify-content:space-between">
+          <button class="sec" id="f_prev">الشهر اللي قبله</button>
+          <strong id="f_month"></strong>
+          <button class="sec" id="f_next">الشهر اللي بعده</button>
+        </div>
+        <div id="f_cal" class="cal"></div>
+      </div>
+      <div class="card">
+        <h3 id="f_dayt"></h3>
+        <div id="f_day"></div>
+      </div>
+      <div class="card">
+        <h3>تحصيلات الشركات</h3>
+        <div class="row">
+          <label>الشركة <select id="f_co"></select></label>
+          <label>دفعت <input id="f_amt" type="number" step="0.01" style="width:120px"></label>
+          <label>التاريخ <input id="f_date" type="date"></label>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <label style="flex:1">ملاحظة <input id="f_note" placeholder="اختياري"></label>
+          <button id="f_pay">سجل الدفعة</button>
+          <span id="f_msg" class="muted"></span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>مصروفات</h3>
+        <div class="row">
+          <label>المبلغ <input id="f_xamt" type="number" step="0.01" style="width:120px"></label>
+          <label>التاريخ <input id="f_xdate" type="date"></label>
+          <label style="flex:1">البيان <input id="f_xnote" placeholder="مثلا: كهربا، نضافة"></label>
+          <button id="f_exp_save">سجل المصروف</button>
+          <span id="f_xmsg" class="muted"></span>
+        </div>
+      </div>
+      <div class="card wrap">
+        <h3>كل المصروفات والتحصيلات</h3>
+        <div id="f_all"></div>
+      </div>
+    </section>
+
     <!-- ملصق باركود -->
     <section id="t-lb">
       <div class="card">

@@ -106,10 +106,10 @@ function showScreen(which) {
 function selectPharm(pid) {
   unsubs.forEach(u => u()); unsubs = [];
   if (!pid) { S = null; renderAll(); return; }
-  S = { pid, pharmacy: {}, companies: [], items: [], invoices: [], purchases: [] };
+  S = { pid, pharmacy: {}, companies: [], items: [], invoices: [], purchases: [], expenses: [] };
   if (me.role === "owner") $("pharm_sel").value = pid;
   getDoc(doc(db, "pharmacies", pid)).then(d => { if (S?.pid === pid) { S.pharmacy = d.data() || {}; renderAll(); } });
-  ["companies", "items", "invoices", "purchases"].forEach(name => {
+  ["companies", "items", "invoices", "purchases", "expenses"].forEach(name => {
     unsubs.push(onSnapshot(collection(db, "pharmacies", pid, name), snap => {
       if (S?.pid !== pid) return;
       S[name] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -150,6 +150,7 @@ const ICN = {
   "t-inv": ["#86efac", "#15803d", '<path d="M15 11 H33 V38 L30 36 L27 38 L24 36 L21 38 L18 36 L15 38Z" fill="#fff"/><rect x="19" y="17" width="10" height="2.5" fill="#94a3b8"/><rect x="19" y="22" width="10" height="2.5" fill="#94a3b8"/><rect x="19" y="27" width="6" height="2.5" fill="#94a3b8"/>'],
   "t-hist": ["#d8b4fe", "#7e22ce", '<circle cx="16" cy="17" r="2.5" fill="#fff"/><rect x="21" y="15" width="13" height="4" rx="2" fill="#fff"/><circle cx="16" cy="25" r="2.5" fill="#fff"/><rect x="21" y="23" width="13" height="4" rx="2" fill="#fff"/><circle cx="16" cy="33" r="2.5" fill="#fff"/><rect x="21" y="31" width="13" height="4" rx="2" fill="#fff"/>'],
   "t-otc": ["#fcd34d", "#b45309", '<rect x="12" y="14" width="24" height="20" rx="4" fill="#fff"/><rect x="17" y="19" width="14" height="3" rx="1.5" fill="#b45309"/><rect x="17" y="25" width="9" height="3" rx="1.5" fill="#b45309"/>'],
+  "t-fin": ["#bbf7d0", "#15803d", '<rect x="12" y="16" width="24" height="16" rx="3" fill="#fff"/><circle cx="24" cy="24" r="4" fill="#15803d"/>'],
   "t-exp": ["#fca5a5", "#991b1b", '<circle cx="24" cy="24" r="12" fill="#fff"/><path d="M18 18 L30 30 M30 18 L18 30" stroke="#991b1b" stroke-width="4" stroke-linecap="round"/>'],
   "t-lb": ["#cbd5e1", "#475569", '<rect x="12" y="13" width="2" height="22" fill="#fff"/><rect x="16" y="13" width="4" height="22" fill="#fff"/><rect x="23" y="13" width="2" height="22" fill="#fff"/><rect x="27" y="13" width="5" height="22" fill="#fff"/><rect x="34" y="13" width="2" height="22" fill="#fff"/>'],
   "t-set": ["#fda4af", "#be123c", '<circle cx="24" cy="24" r="10" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="4 3"/><circle cx="24" cy="24" r="5.5" fill="#fff"/>']
@@ -162,7 +163,7 @@ function svgFor(k) {
 const TILES = [
   ["t-pharm", "صيدلياتي"], ["t-branch", "فروعي"], ["t-co", "الشركات"], ["t-it", "الأصناف"], ["t-st", "المخزن والصلاحية"],
   ["t-buy", "فاتورة شراء"], ["t-inv", "فاتورة بيع"], ["t-hist", "الفواتير"], ["t-otc", "أوتوسي (OTC)"], ["t-exp", "الإكسبير"],
-  ["t-lb", "ملصق باركود"], ["t-set", "بيانات الصيدلية"]
+  ["t-fin", "ماليات الصيدلية"], ["t-lb", "ملصق باركود"], ["t-set", "بيانات الصيدلية"]
 ];
 $("home_grid").innerHTML = TILES.map(([k, l]) => `<button class="tile" id="tile_${k.slice(2)}" data-go="${k}" ${k === "t-pharm" || k === "t-branch" ? "hidden" : ""}>${svgFor(k)}<span>${l}</span></button>`).join("");
 document.querySelectorAll(".tile").forEach(t => t.onclick = () => showTab(t.dataset.go));
@@ -187,6 +188,102 @@ function netCheck() { netbar.style.display = navigator.onLine ? "none" : "block"
 window.addEventListener("online", netCheck);
 window.addEventListener("offline", netCheck);
 netCheck();
+
+// ---------- ماليات الصيدلية: خزنة، تقويم، مصروفات، تحصيلات الشركات ----------
+const WEEK_AR = ["سبت", "أحد", "اتنين", "تلاتا", "أربع", "خميس", "جمعة"];
+let finMonth = new Date(); finMonth.setDate(1);
+let finDay = todayStr();
+const dayKeyOf = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const invPaid = i => Number(i.paid ?? i.total) || 0;
+const coNameOf = id => S?.companies.find(c => c.id === id)?.name || "-";
+function cashTotals() {
+  const open = Number(S.pharmacy.cashOpen) || 0;
+  const inn = S.invoices.reduce((s, i) => s + invPaid(i), 0);
+  const out = S.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  return { open, inn, out, cash: open + inn - out };
+}
+function dayTotals(day) {
+  const invs = S.invoices.filter(i => dayKeyOf(i.ts || 0) === day);
+  const exps = S.expenses.filter(e => e.day === day);
+  const sales = invs.reduce((s, i) => s + (Number(i.total) || 0), 0);
+  const paid = invs.reduce((s, i) => s + invPaid(i), 0);
+  const exp = exps.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  return { invs, exps, sales, paid, debt: sales - paid, exp, net: paid - exp };
+}
+const expRow = e => `<tr><td>${e.kind === "company" ? "تحصيل شركة: " + esc(coNameOf(e.companyId)) : "مصروف"}</td><td>${esc(e.note || "")}</td><td>${Number(e.amount).toFixed(2)}</td><td>${esc(e.day)}</td><td><button class="sec" onclick="window.__fdel('${esc(e.id)}', this)">حذف</button></td></tr>`;
+const expTable = list => `<div class="wrap"><table><thead><tr><th>البيان</th><th>ملاحظة</th><th>المبلغ</th><th>التاريخ</th><th></th></tr></thead><tbody>${list.map(expRow).join("") || `<tr><td colspan="5" class="muted">مفيش</td></tr>`}</tbody></table></div>`;
+function renderFin() {
+  if (!S) return;
+  const c = cashTotals();
+  $("f_cash").textContent = c.cash.toFixed(2);
+  if (document.activeElement !== $("f_open")) $("f_open").value = S.pharmacy.cashOpen ?? "";
+  const t = dayTotals(todayStr());
+  $("f_today").innerHTML = `<p>عدد الفواتير: <strong>${t.invs.length}</strong> | إجمالي المبيعات: <strong>${t.sales.toFixed(2)}</strong> | المقبوض: <strong>${t.paid.toFixed(2)}</strong> | الآجل: <strong>${t.debt.toFixed(2)}</strong></p><p>مصروفات النهارده: <strong>${t.exp.toFixed(2)}</strong> | صافي الخزنة لليوم: <strong>${t.net.toFixed(2)}</strong></p>`;
+  const cur = $("f_co").value;
+  $("f_co").innerHTML = S.companies.slice().sort((a, b) => a.name.localeCompare(b.name, "ar")).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("") || `<option value="">ضيف شركات الأول</option>`;
+  if (cur && S.companies.some(x => x.id === cur)) $("f_co").value = cur;
+  if (!$("f_date").value) $("f_date").value = todayStr();
+  if (!$("f_xdate").value) $("f_xdate").value = todayStr();
+  // التقويم
+  const y = finMonth.getFullYear(), m = finMonth.getMonth();
+  $("f_month").textContent = finMonth.toLocaleDateString("ar-EG", { month: "long", year: "numeric" });
+  const offset = (new Date(y, m, 1).getDay() + 1) % 7;
+  const days = new Date(y, m + 1, 0).getDate();
+  const today = todayStr();
+  let html = WEEK_AR.map(w => `<div class="cal-h">${w}</div>`).join("");
+  for (let i = 0; i < offset; i++) html += `<div></div>`;
+  for (let d = 1; d <= days; d++) {
+    const key = `${y}-${pad(m + 1)}-${pad(d)}`;
+    const tot = dayTotals(key).sales;
+    html += `<div class="cal-d${key === finDay ? " sel" : ""}${key === today ? " tod" : ""}" data-d="${key}"><b>${d}</b><small>${tot ? tot.toFixed(0) : ""}</small></div>`;
+  }
+  $("f_cal").innerHTML = html;
+  // تفاصيل اليوم المختار
+  const dt = dayTotals(finDay);
+  $("f_dayt").textContent = "تفاصيل يوم " + finDay;
+  $("f_day").innerHTML = `<p>المبيعات: <strong>${dt.sales.toFixed(2)}</strong> | المقبوض: <strong>${dt.paid.toFixed(2)}</strong> | الآجل: <strong>${dt.debt.toFixed(2)}</strong> | المصروفات: <strong>${dt.exp.toFixed(2)}</strong> | صافي الخزنة لليوم: <strong>${dt.net.toFixed(2)}</strong></p>
+    <h3>فواتير البيع</h3><div class="wrap"><table><thead><tr><th>رقم</th><th>العميل</th><th>الإجمالي</th><th>المدفوع</th><th>الباقي</th></tr></thead><tbody>${dt.invs.map(i => `<tr><td>${i.no}</td><td>${esc(i.customer || "-")}</td><td>${Number(i.total).toFixed(2)}</td><td>${invPaid(i).toFixed(2)}</td><td>${(Number(i.total) - invPaid(i)).toFixed(2)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">مفيش فواتير في اليوم ده</td></tr>`}</tbody></table></div>
+    <h3>المصروفات والتحصيلات</h3>${expTable(dt.exps)}`;
+  $("f_all").innerHTML = expTable(S.expenses.slice().sort((a, b) => (b.day || "").localeCompare(a.day || "") || (b.ts || 0) - (a.ts || 0)));
+}
+function saveExpense(rec, msgEl) {
+  addDoc(collection(db, "pharmacies", S.pid, "expenses"), { ...rec, ts: Date.now() })
+    .catch(e => { console.error(e); msgEl.textContent = "ما اتسجلش: " + (e.code || e.message); });
+  msgEl.textContent = savedMsg("اتسجل");
+  finDay = rec.day;
+  finMonth = new Date(Number(rec.day.slice(0, 4)), Number(rec.day.slice(5, 7)) - 1, 1);
+  renderFin();
+}
+$("f_cal").onclick = e => { const c = e.target.closest("[data-d]"); if (c) { finDay = c.dataset.d; renderFin(); } };
+$("f_prev").onclick = () => { finMonth = new Date(finMonth.getFullYear(), finMonth.getMonth() - 1, 1); renderFin(); };
+$("f_next").onclick = () => { finMonth = new Date(finMonth.getFullYear(), finMonth.getMonth() + 1, 1); renderFin(); };
+$("f_open_save").onclick = () => {
+  if (!S) return;
+  const v = Number($("f_open").value) || 0;
+  S.pharmacy.cashOpen = v;
+  updateDoc(doc(db, "pharmacies", S.pid), { cashOpen: v }).catch(() => { $("f_open_msg").textContent = "ما اتحفظش على السيرفر"; });
+  $("f_open_msg").textContent = savedMsg("تم الحفظ");
+  renderFin();
+};
+$("f_pay").onclick = () => {
+  if (!S) return;
+  const companyId = $("f_co").value, amount = Number($("f_amt").value) || 0;
+  if (!companyId) { $("f_msg").textContent = "اختار شركة من المحفوظة"; return; }
+  if (amount <= 0) { $("f_msg").textContent = "اكتب المبلغ اللي دفعته"; return; }
+  saveExpense({ kind: "company", companyId, amount, day: $("f_date").value || todayStr(), note: $("f_note").value.trim() }, $("f_msg"));
+  $("f_amt").value = ""; $("f_note").value = "";
+};
+$("f_exp_save").onclick = () => {
+  if (!S) return;
+  const amount = Number($("f_xamt").value) || 0;
+  if (amount <= 0) { $("f_xmsg").textContent = "اكتب المبلغ"; return; }
+  saveExpense({ kind: "expense", amount, day: $("f_xdate").value || todayStr(), note: $("f_xnote").value.trim() }, $("f_xmsg"));
+  $("f_xamt").value = ""; $("f_xnote").value = "";
+};
+window.__fdel = (id, btn) => {
+  if (btn.dataset.armed !== "1") { btn.dataset.armed = "1"; btn.textContent = "تأكيد"; return; }
+  deleteDoc(doc(db, "pharmacies", S.pid, "expenses", id)).catch(e => window.alert("ما اتحذفش: " + (e.code || e.message)));
+};
 
 // ---------- الشركات ----------
 function clearCo() { ["c_name", "c_rep", "c_phone", "c_dist", "c_notes", "c_disc", "c_edit"].forEach(i => $(i).value = ""); $("c_hint").textContent = ""; }
@@ -597,7 +694,7 @@ function renderAll() {
   renderHeader();
   if (!S) { if (me?.role === "owner") renderPharm(); return; }
   renderCo(); renderIt(); renderSt(); renderInvSel(); renderCart(); renderHist(); renderBuy();
-  renderOtc(); renderExp(); renderLabel(); renderSet(); renderPharm();
+  renderOtc(); renderExp(); renderFin(); renderLabel(); renderSet(); renderPharm();
   drawCharts(); drawHome();
 }
 
