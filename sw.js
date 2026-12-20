@@ -1,5 +1,5 @@
 // الشبكة أولا، والكاش احتياطي لو مفيش نت. كده التحديثات بتظهر على طول.
-const CACHE = 'pharmacy-v24';
+const CACHE = 'pharmacy-v25';
 const CDN = [
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js',
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js',
@@ -29,7 +29,7 @@ self.addEventListener('fetch', e => {
   // بس ملفات البرنامج والمكتبات. طلبات الداتا (Firestore/Auth) تروح على طول بدون تدخل
   if (u.origin !== self.location.origin && !CDN_HOSTS.includes(u.hostname)) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, u.origin === self.location.origin ? { cache: 'no-cache' } : undefined)
       .then(res => {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
