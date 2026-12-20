@@ -67,11 +67,15 @@ $("l_btn").onclick = async () => {
   }
 };
 $("l_pass").onkeydown = e => { if (e.key === "Enter") $("l_btn").click(); };
-$("logout").onclick = () => signOut(auth);
+$("logout").onclick = () => signOut(auth).then(() => location.reload());
 
 onAuthStateChanged(auth, async user => {
   unsubs.forEach(u => u()); unsubs = [];
-  if (!user) { me = null; S = null; showScreen("login"); return; }
+  // تصفير الواجهة من أي جلسة سابقة (عشان حساب بعد حساب ميشوفش قوايم الحساب اللي قبله)
+  pharms = []; S = null;
+  $("tile_pharm").hidden = true; $("tile_branch").hidden = true; $("owner_bar").hidden = true;
+  $("pharm_body").innerHTML = ""; $("br_body").innerHTML = "";
+  if (!user) { me = null; showScreen("login"); return; }
   const us = await getDoc(doc(db, "users", user.uid));
   if (!us.exists()) {
     $("l_msg").textContent = `الحساب ده لسه مش مربوط بصيدلية. اعمل مستند في مجموعة users باسم الـUID ده: ${user.uid}`;
